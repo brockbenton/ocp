@@ -49,11 +49,9 @@ const config: Config = {
       fontWeight: { bold: '600' },
       keyframes: {
         fadeInUp: { from: { opacity:'0', transform:'translateY(6px)' }, to: { opacity:'1', transform:'none' } },
-        fanOut: { from: { opacity:'0', transform:'rotate(0deg)' }, to: { opacity:'1', transform:'rotate(var(--fan-a))' } },
       },
       animation: {
         'fade-in': 'fadeInUp 0.4s ease-out both',
-        'fan-out': 'fanOut 0.6s cubic-bezier(0.2, 0.7, 0.2, 1) both',
       },
     },
   },
