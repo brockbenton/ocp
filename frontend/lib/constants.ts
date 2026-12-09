@@ -18,12 +18,12 @@ export const DOC_SECTIONS: { id: string; title: string; body?: string }[] = [
   {
     id: 'what-is-a-dao',
     title: 'What is a DAO?',
-    body: "A DAO is an organization whose rules are enforced by smart contracts, not by an administrator. Membership and voting power are recorded onchain, and any change to the rules has to pass through a contract. Members vote on proposals, the votes are public, and the contract carries out the result.",
+    body: "A DAO is an organization whose rules are enforced by smart contracts, not by an administrator. Membership and voting power are recorded onchain. Members vote on proposals in public, and the contract carries out the result.",
   },
   {
     id: 'what-is-standing',
     title: 'What is *Standing*?',
-    body: "*Standing* is your voting power in OCP. You earn 10 for each meeting you attend. Scan the QR code in the room, which expires after 5 minutes, to get an attendance token. Once two officers confirm the attendee list, the *Standing* is credited. It can't be bought, sold, transferred or delegated. It decays with a 180-day half-life, so 100 becomes 50 after six months without a meeting. Your attendance history never decays.",
+    body: "*Standing* is your voting power in OCP. You earn 10 for each meeting you attend. Scan the QR code in the room to get an attendance token. Once two officers confirm the attendee list, the *Standing* is credited. It can't be bought, sold, transferred or delegated. It decays with a 180-day half-life, so 100 becomes 50 after six months without a meeting. Your attendance history never decays.",
   },
   {
     id: 'voting',
@@ -33,7 +33,7 @@ export const DOC_SECTIONS: { id: string; title: string; body?: string }[] = [
   {
     id: 'why-ocp',
     title: 'Why OCP for university organizations?',
-    body: "Student clubs lose their officers every year, and attendance records end up in Google Forms nobody can find. OCP gives a club a permanent, public record of who showed up, and ties voting power to showing up, not to who joined first. Officers can't add or remove each other without a vote, so a handoff doesn't depend on one person's login. Members sign in with email, so nobody needs to know crypto to take part.",
+    body: "Student clubs lose their officers every year, and attendance records end up in Google Forms nobody can find. OCP gives a club a permanent, public record of who showed up, and ties voting power to showing up, not to who joined first. Officers can't add or remove each other without a vote, so a handoff doesn't depend on one person's login.",
   },
 ];
 
