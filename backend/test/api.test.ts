@@ -49,7 +49,6 @@ vi.mock('../src/services/onchain.service', () => ({
 }));
 
 // Avoid opening a Redis socket when the app imports the check-in route.
-vi.mock('../src/lib/queue', () => ({ MINT_QUEUE: 'mint', mintQueue: { add: async () => ({ id: 'test' }) } }));
 
 import { createApp } from '../src/app';
 import prisma from '../src/lib/prisma';

@@ -5,7 +5,6 @@ import { authMiddleware } from '../middleware/auth';
 import { checkInLimiter } from '../middleware/rateLimit';
 import { validate } from '../middleware/validate';
 import { verifyQR } from '../services/qr.service';
-import { mintQueue } from '../lib/queue';
 import prisma from '../lib/prisma';
 import logger from '../lib/logger';
 import { findSessionOr404, closingSessions } from '../lib/session';
@@ -117,23 +116,9 @@ router.post(
       return;
     }
 
-    // 8. Queue the mint job
-    const job = await mintQueue.add(
-      'mint',
-      {
-        checkInId: checkIn.id,
-        memberAddress: checksummedAddress as `0x${string}`,
-        sessionIdOnchain: qr.sessionId,
-      },
-      {
-        attempts: 3,
-        backoff: { type: 'exponential', delay: 2000 },
-      },
-    );
-
+    // 8. The PENDING row is the mint queue; the mint worker picks it up.
     logger.info({
-      msg: 'Check-in recorded, mint queued',
-      jobId: job.id,
+      msg: 'Check-in recorded, mint pending',
       checkInId: checkIn.id,
       memberAddress: privyWalletAddress,
       sessionId: qr.sessionId,
@@ -142,7 +127,6 @@ router.post(
     res.status(202).json({
       data: {
         checkInId: checkIn.id,
-        jobId: job.id,
         sessionId: qr.sessionId,
         memberAddress: checksummedAddress,
         status: 'PENDING',

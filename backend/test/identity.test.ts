@@ -19,7 +19,6 @@ vi.mock('../src/services/onchain.service', () => ({
   hasAdminRoleOnChain: async () => false,
   tokenBalanceOnChain: async () => 0n,
 }));
-vi.mock('../src/lib/queue', () => ({ MINT_QUEUE: 'mint', mintQueue: { add: async () => ({ id: 'test' }) } }));
 
 import { createApp } from '../src/app';
 import prisma from '../src/lib/prisma';

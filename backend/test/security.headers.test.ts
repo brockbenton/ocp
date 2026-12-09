@@ -1,7 +1,6 @@
 import { describe, it, expect, vi } from 'vitest';
 import request from 'supertest';
 
-vi.mock('../src/lib/queue', () => ({ MINT_QUEUE: 'mint', mintQueue: { add: async () => ({ id: 'test' }) } }));
 
 import { createApp, parseCorsOrigins } from '../src/app';
 
