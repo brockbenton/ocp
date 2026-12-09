@@ -33,7 +33,7 @@ export default function Landing() {
             {DOC_SECTIONS.map((section) => (
               <li key={section.id} className="border-t border-line">
                 <details className="group">
-                  <summary className="flex cursor-pointer list-none items-center justify-between gap-6 py-6 font-mono text-[18px] leading-7 transition-colors hover:text-green sm:text-2xl [&::-webkit-details-marker]:hidden">
+                  <summary className="flex cursor-pointer list-none items-center justify-between gap-6 py-5 text-lg font-semibold leading-7 transition-colors hover:text-green sm:text-xl [&::-webkit-details-marker]:hidden">
                     {section.title}
                     <span
                       aria-hidden="true"
@@ -42,7 +42,7 @@ export default function Landing() {
                       +
                     </span>
                   </summary>
-                  <p className="max-w-[60ch] animate-fade-in pb-6 text-sm leading-[22px] text-content-secondary">
+                  <p className="max-w-[60ch] animate-fade-in pb-6 text-base leading-7 text-content-secondary">
                     {section.body ?? 'Coming soon'}
                   </p>
                 </details>
