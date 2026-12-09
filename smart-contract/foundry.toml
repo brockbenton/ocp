@@ -7,8 +7,6 @@ optimizer = true
 optimizer_runs = 200
 # via_ir stays off: every contract is well inside the size limit with the legacy pipeline.
 via_ir = false
-# The bootstrap scripts read the legacy export from here.
-fs_permissions = [{ access = "read", path = "./data" }]
 remappings = [
     "@openzeppelin/contracts/=lib/openzeppelin-contracts/contracts/",
     "forge-std/=lib/forge-std/src/",

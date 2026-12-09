@@ -2,15 +2,15 @@
 pragma solidity ^0.8.24;
 
 import {Test} from "forge-std/Test.sol";
-import {AttendanceRegistry2} from "../src/AttendanceRegistry2.sol";
+import {AttendanceRegistry} from "../src/AttendanceRegistry.sol";
 import {ClubBase} from "./helpers/ClubBase.sol";
 
 /// @dev Governance and officers grant, revoke and renounce in any order.
 contract OfficerHandler is Test {
-    AttendanceRegistry2 private immutable i_registry;
+    AttendanceRegistry private immutable i_registry;
     address private immutable i_timelock;
 
-    constructor(AttendanceRegistry2 registry, address timelock) {
+    constructor(AttendanceRegistry registry, address timelock) {
         i_registry = registry;
         i_timelock = timelock;
     }
