@@ -65,6 +65,10 @@ async function qrFromDeployment(env: { CHAIN_ID?: string; CONTRACT_ADDRESS?: str
   return qr;
 }
 
+// Only this file's session: other test files share the database.
+const checkInCount = (mintStatus?: 'PENDING') =>
+  prisma.checkIn.count({ where: { session: { sessionIdOnchain: SESSION_ID }, mintStatus } });
+
 async function cleanUp() {
   await prisma.checkIn.deleteMany({ where: { session: { sessionIdOnchain: SESSION_ID } } });
   await prisma.session.deleteMany({ where: { sessionIdOnchain: SESSION_ID } });
@@ -105,7 +109,7 @@ describe('check-in signatures are bound to chain and registry', () => {
   it('accepts a signature made with the frontend definitions', async () => {
     const res = await checkIn({ qrPayload: await generateQR(SESSION_ID), ...(await sign()) });
     expect(res.status).toBe(202);
-    expect(await prisma.checkIn.count({ where: { mintStatus: 'PENDING' } })).toBe(1);
+    expect(await checkInCount('PENDING')).toBe(1);
   });
 
   it.each([
@@ -115,7 +119,7 @@ describe('check-in signatures are bound to chain and registry', () => {
     const res = await checkIn({ qrPayload: await qrFromDeployment(env), ...(await sign()) });
     expect(res.status).toBe(400);
     expect(res.body.error).toEqual({ code: 'INVALID_QR', message: 'Invalid QR signature' });
-    expect(await prisma.checkIn.count()).toBe(0);
+    expect(await checkInCount()).toBe(0);
   });
 
   it.each([
@@ -130,7 +134,7 @@ describe('check-in signatures are bound to chain and registry', () => {
     const res = await checkIn({ qrPayload: await generateQR(SESSION_ID), ...(await sign(overrides)) });
     expect(res.status).toBe(400);
     expect(res.body.error.code).toBe('ADDRESS_MISMATCH');
-    expect(await prisma.checkIn.count()).toBe(0);
+    expect(await checkInCount()).toBe(0);
   });
 
   it('rejects a plain-message signature of the old format', async () => {
