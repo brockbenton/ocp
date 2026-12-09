@@ -1,8 +1,8 @@
 # Frontend — Rules & Conventions
 
-## Phase 5 v1 target: participation reputation
+## Club DAO
 
-Follow `../MASTER_PLAN.md` for the planned DAO.
+See `../README.md` for the design. Voting power is called **Standing**.
 
 ## Stack
 - **Next.js 14** (App Router, `app/` directory)

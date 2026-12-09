@@ -1,263 +1,167 @@
 # Security — Onchain Club Protocol (OCP)
 
-A single running inventory of every security feature, known gap, and accepted risk in OCP. Keep it current: when a feature ships, changes, or a decision is made, update the row and the [decision log](#decision-log).
-
 ## Reporting a vulnerability
 
 Please don't open a public issue. Use GitHub's **Security → Report a vulnerability** (private advisory) on this repo.
 
-## Security review guidelines (for human and AI reviewers)
+## Review guidelines (for human and AI reviewers)
 
-When reviewing a PR, check it against the inventory below and flag:
+Check each PR against the inventory below and flag:
 
-1. **Weakened or removed protections:** any ✅ Live item made weaker, or a 🟡 v1 item implemented differently from what's described here without updating this file.
-2. **Key and role changes:** new private keys, new on-chain roles, or wider powers for an existing key. Update §2 with what the key can do if leaked.
-3. **Rep / voting power:** any attendance credit without two-officer approval, duplicate or non-AT-holder awards, transfers/delegation, or departure from the full 10 nominal Rep award and gradual-decay rules. Verify historical account/total power, fixed proposal snapshots and consistent rounding. Do not reintroduce retired supply-based session reductions, weekly Rep caps/budgets or deferred claims without an explicit new design decision.
-4. **Signatures:** signed messages without `chainId` + contract binding, a nonce, or an expiry; replay across sessions, contracts, or chains.
-5. **AuthZ:** officer/admin checks that aren't read live from the chain, that fail open on RPC errors, or that trust client-supplied addresses.
+1. **Weakened protections:** any ✅ item made weaker, or a 🔧 item implemented differently from what is described here without updating this file.
+2. **Keys and roles:** new private keys, new on-chain roles, or wider powers for an existing key. Update §2 with what the key can do if leaked.
+3. **Standing / voting power:** any path that makes a token count without two distinct officers, any transfer or delegation, any change to the 10-per-attendance or half-life rules, or anything that lets past snapshots change.
+4. **Signatures:** signed messages without `chainId` + contract binding, a nonce or an expiry; replay across sessions, contracts or chains.
+5. **AuthZ:** officer checks that are not read live from the chain, that fail open on RPC errors, or that trust client-supplied addresses.
 6. **Privacy:** PII (email, linked accounts) on any unauthenticated endpoint.
-7. **Contracts:** violations of `smart-contract/CLAUDE.md` (upgradeable proxies, `tx.origin`, `block.timestamp` in access control, unbounded governance parameters, transfers of soulbound tokens or Rep).
-8. **This file:** if the PR changes security behavior, it must update the matching row and the decision log.
-
-**Status legend**
+7. **Contracts:** violations of `smart-contract/CLAUDE.md` (proxies, `tx.origin`, `block.timestamp` in access control, unbounded governance parameters, transferable tokens).
+8. **This file:** a PR that changes security behavior must update the matching row.
 
 | Tag | Meaning |
 |---|---|
-| ✅ **Live** | Implemented on `master` today |
-| 🟡 **v1** | Planned for Phase 5 — Club DAO v1 (our club). Issue linked. |
-| 🔧 **Built** | Implemented and tested in this repo for Phase 5; **not deployed or audited**. |
-| 🔵 **v2** | Deferred to Phase 6 — multi-club / v2 governance |
-| ⚠️ **Gap** | Known weakness in the live system, not yet fixed |
-| 📝 **Accepted** | Residual risk we've knowingly accepted |
-
-Design source of truth: `MASTER_PLAN.md` → Phase 5 + Security Considerations (PR #45). Review findings are tracked in issue #77. **Current policy is Revision 3.3 (2026-11-03): participation-earned Rep with gradual decay is required in v1.** This security PR and PR #45 must land together for the complete design; planned protections below are not live guarantees.
+| ✅ **Live** | Running today (the legacy attendance app) |
+| 🔧 **Built** | Implemented and tested in `smart-contract/`; **not deployed or audited** |
+| 🟡 **Planned** | Not built yet |
+| ⚠️ **Gap** | Known weakness, not yet fixed |
+| 📝 **Accepted** | Residual risk we have knowingly accepted |
 
 ---
 
-## 1. Trust model at a glance
+## 1. Trust model
 
-| Party | Trusted for | Cannot do (by design) |
+| Actor | Can | Cannot |
 |---|---|---|
-| **Members** | Their own check-ins and votes | Transfer tokens or Rep; vote with someone else's power |
-| **Officers** (`ADMIN_ROLE`) | Running sessions, setting attendee counts, confirming eligible attendees | Role changes require governance approval and Timelock execution; officers must not grant/revoke directly. The backend has no route or key that changes roles (#82). ⚠️ The legacy registry still lets the `DEFAULT_ADMIN_ROLE` holder change roles without a vote until it is frozen. 🟡 v1: one officer cannot create attendance Rep alone; officer count cannot fall below 2. Two colluding officers can approve repeated fake sessions: **no aggregate issuance-rate bound**. |
-| **Backend + relay** | Verifying check-ins (attendance is attested **off-chain**), paying gas, submitting signed votes | 🟡 v1: create Rep, forge votes, change roles or parameters |
-| **Governance** (Governor + Timelock) | Roles, parameters, officer elections, Rep grants/revokes | 🟡 v1: remove its own admin role; set parameters outside on-chain bounds |
-| **Guardian** (Safe, bootstrap only) | Vetoing (cancelling) malicious proposals during bootstrap | 🟡 v1: propose or execute anything; keep the veto past 120 days |
+| **Members** | Check in, hold tokens, vote with their own Standing | Transfer tokens, delegate, vote with someone else's Standing |
+| **Officers** (`ADMIN_ROLE`, at least 2) | Run meetings; one closes a session and a different one confirms it; reject Pending sessions; set metadata; pause minting | Change roles or parameters, confirm their own closing, create Standing alone |
+| **Backend + relay** | Verify check-ins, pay gas, mint attendance tokens | Create Standing, forge votes, change roles or parameters |
+| **Governance** (Governor + Timelock) | Roles, parameters, officer elections | Change its own Timelock; set parameters outside the on-chain bounds |
 
-> 📝 **Core accepted risk:** whether someone was physically in the room is decided off-chain (QR + backend + officers). On-chain checks enforce per-session counts and distinct-officer approval; they cannot prove presence or cap issuance across repeated sessions. Gradual decay is not Sybil resistance or protection against fresh fraudulent Rep.
+> 📝 **Core accepted risk:** whether someone was physically in the room is decided off-chain (QR + backend + officers). The contracts enforce per-session counts and two-officer confirmation; they cannot prove presence.
 
----
+> ⚠️ **Open (#113):** officers confirm the attendance that elects officers. Two colluding officers can confirm fabricated sessions repeatedly. There is no per-member earn limit and no Standing revoke, and decay does not stop this. Governance can remove officers, and the guardian can cancel proposals during bootstrap, but a captured vote could defeat both. Decide the mitigation before deploying.
 
 ## 2. Keys and roles
 
-### Live today
+### Live today (legacy contract)
 
 | Key (backend env) | On-chain role | Used for | If leaked |
 |---|---|---|---|
-| `RELAY_PRIVATE_KEY` | `RELAY_ROLE` | `mint` from the check-in queue | Mint attendance tokens into any **open** session, to any address ⚠️ |
-| `ADMIN_SIGNER_PRIVATE_KEY` | `ADMIN_ROLE` | `createSession` / `closeSession` **and** signing QR payloads | Create sessions + forge valid QR codes; with the relay key, fabricate attendance ⚠️ |
+| `RELAY_PRIVATE_KEY` | `RELAY_ROLE` | `mint` from the check-in queue | Mint attendance tokens into any open session ⚠️ |
+| `ADMIN_SIGNER_PRIVATE_KEY` | `ADMIN_ROLE` | `createSession` / `closeSession` and signing QR payloads | Create sessions and forge QR codes; with the relay key, fabricate attendance ⚠️ |
 
-- ✅ All keys live only in backend env vars — never shipped to the frontend.
-- ✅ The backend no longer reads `DEFAULT_ADMIN_PRIVATE_KEY`: no role-change route, no `setBaseCid` path, no grant script (#82, #55). The `DEFAULT_ADMIN_ROLE` holder applies role changes and the base CID from their own wallet (`smart-contract/DEPLOY.md`).
-- ⚠️ Deployment state is unverified: delete the variable from every environment where it is set, and record which wallet holds `DEFAULT_ADMIN_ROLE` on-chain. Removing the code does not revoke that role (#82, #55).
+- ✅ Keys live only in backend env vars, never in the frontend.
+- ✅ The backend does not read `DEFAULT_ADMIN_PRIVATE_KEY` and has no role-change route (#82, #55).
+- ⚠️ Delete `DEFAULT_ADMIN_PRIVATE_KEY` from every environment where it is set, and record which wallet holds `DEFAULT_ADMIN_ROLE` on the legacy contract. Removing the code does not revoke that role.
 
-### v1 target (Phase 5)
+### New contracts
 
 | Holder | Role | Notes |
 |---|---|---|
-| Timelock | `DEFAULT_ADMIN_ROLE` on registry + Rep | 🟡 Non-revocable / non-transferable — governance can't lock itself out |
-| Officers (min 2) | `ADMIN_ROLE` | 🟡 Send their own txs from Privy embedded wallets funded with a little Base ETH |
-| Relay | `RELAY_ROLE` | 🟡 Mints attendance tokens only; Rep is never minted by the relay |
-| QR signer | **no role** | 🟡 New key per environment, signs QR payloads only (#55) |
-| Guardian Safe | Timelock `CANCELLER` only | 🟡 Veto during bootstrap; anyone can expire it after 120 days |
-| Deployer | temporary Timelock admin | 🟡 Grants Governor roles, then renounces everything; test asserts it holds nothing (#62) |
-
-- ✅ `DEFAULT_ADMIN_PRIVATE_KEY` and its code paths are removed from the backend (#55)
-- 🟡 Freeze the legacy registry: close all sessions, revoke relay + admin roles, renounce default admin (#51, #55)
-
----
+| Timelock | `DEFAULT_ADMIN_ROLE` on the registry | 🔧 Cannot be revoked, renounced or granted to anyone else |
+| Officers (min 2) | `ADMIN_ROLE` | 🔧 Send their own transactions from their own wallets; floor of 2 enforced on revoke and renounce |
+| Relay | `RELAY_ROLE` | 🔧 Mints attendance tokens only. Cannot create Standing: a token counts only after two officers confirm its session |
+| QR signer | none | 🟡 New key per environment, signs QR payloads only |
+| Guardian Safe | Timelock `CANCELLER` only | 🔧 Veto during bootstrap; anyone can expire it after 120 days |
+| Deployer | temporary Timelock admin | 🔧 Renounces before `DeployClub` returns; the script reverts unless it holds no role |
 
 ## 3. Identity and authentication
 
 | Feature | Status | Details |
 |---|---|---|
-| Social / passkey login with embedded wallet | ✅ | Privy: email, Google, passkey. Every login gets a wallet — no MetaMask needed |
-| Server-side token verification | ✅ | `authMiddleware` verifies the Privy ID token on every authed request (`backend/src/middleware/auth.ts`) |
-| Requests without a wallet rejected | ✅ | `403 NO_WALLET` when the account has no embedded wallet |
-| Wedged-session self-heal | ✅ | `SessionRecoveryGate` recovers a stuck Privy session once per tab |
-| Identity pinned to the embedded wallet | ✅ | Identity is the Privy embedded wallet stored on the member record (or the primary embedded wallet before one exists). Linked external wallets are never identities; an account with none gets `403 NO_WALLET` (#74) |
-| Never enable Privy delegated actions / session signers | 🟡 | Hard rule — otherwise the backend *could* sign votes for members (#70) |
-| Readable signing prompts | 🟡 | Typed EIP-712 structs per action with human-readable fields; Privy confirmation UI kept on (#70) |
-| Sybil resistance | ⚠️ / 🔵 | Nothing stops one person holding several accounts. v1 relies on attendee verification, two-officer sign-off and anomaly monitoring, **not** weekly Rep budgets or decay. `.edu` gating (one inbox, not one person) is v2 (#50, #71) |
-
----
+| Email / Google / passkey login with an embedded wallet | ✅ | Privy |
+| Server-side token verification | ✅ | `authMiddleware` verifies the Privy token on every authed request |
+| Requests without a wallet rejected | ✅ | `403 NO_WALLET` |
+| Identity pinned to the embedded wallet | ✅ | Linked external wallets are never identities (#74) |
+| Never enable Privy delegated actions / session signers | 🟡 | Hard rule, otherwise the backend could sign votes for members (#70) |
+| Readable signing prompts | 🟡 | Typed EIP-712 with human-readable fields; Privy confirmation UI stays on (#70) |
+| Sybil resistance | ⚠️ | Nothing stops one person holding several accounts. `.edu` email gating with one account per email is next (#71) |
 
 ## 4. Check-in anti-cheat
 
 | Feature | Status | Details |
 |---|---|---|
-| Admin-signed QR payload | ✅ | EIP-712 `CheckInQR{sessionId, issuedAt, expiresAt, nonce}` signed by the QR key; verified server-side (`qr.service.ts`) |
-| QR expiry | ✅ | Each QR is valid for 5 minutes (`QR_TTL_MS`, which can only shorten it). The projector page fetches a replacement 90 s before expiry, keeps the current code up while retrying, and never shows an expired one (#72) |
-| Member signature bound to their wallet | ✅ | Member signs EIP-712 `CheckIn{sessionId, member, signedAt}`; the recovered address must equal the authenticated embedded wallet |
-| Stale-signature window | ✅ | Member signature must be ≤ 60 s old and ≤ 10 s in the future |
-| One check-in per member per session | ✅ | DB `@@unique([memberId, sessionId])` **and** contract `AlreadyCheckedIn` |
-| Session must be open and confirmed on-chain | ✅ | Closed or unconfirmed sessions rejected |
-| Per-user rate limit | ✅ | 30 check-in attempts/min keyed by Privy user, not IP (a whole room shares one wifi IP) |
-| QR + check-in signatures bound to chain + contract | ✅ | Both use the EIP-712 domain `{name: "OCP Check-In", version: "1", chainId, verifyingContract: registry}`, so neither replays across chains or registries. Sessions are unique on `(registryAddress, sessionIdOnchain)` and only looked up that way (#56) |
-| Officer-set max attendance per session | 🟡 | Officer sets `maxAttendees` when starting each meeting (pre-filled from recent attendance); enforced on-chain for minting (#50) |
-| Open-session warning | 🟡 | Officer alert + organizer-dashboard list for sessions open longer than `OPEN_SESSION_WARN_HOURS` (default 6, off-chain config). A nudge only — sessions never auto-close |
-| No time limits on creating sessions / QR codes | 🟡 decided | Officers can start a session any time; protection relies on attendee caps and two-officer review; no aggregate Rep issuance-rate limit |
+| Signed QR payload | ✅ | EIP-712 `CheckInQR{sessionId, issuedAt, expiresAt, nonce}`, verified server-side |
+| QR expiry | ✅ | 5 minutes (`QR_TTL_MS`, which can only shorten it); the projector page refreshes before expiry |
+| Member signature bound to their wallet | ✅ | EIP-712 `CheckIn{sessionId, member, signedAt}`; the recovered address must equal the authenticated embedded wallet |
+| Stale-signature window | ✅ | At most 60 s old and 10 s in the future |
+| One check-in per member per session | ✅ | DB unique constraint and the contract's `AlreadyCheckedIn` |
+| Bound to chain and contract | ✅ | Domain `{name: "OCP Check-In", version: "1", chainId, verifyingContract: registry}`; no replay across chains or registries (#56) |
+| Per-user rate limit | ✅ | 30 attempts per minute keyed by Privy user, not IP |
+| Officer-set attendee cap | 🔧 | `maxAttendees` (1–300) per session, enforced on-chain |
+| Open-session warning | 🟡 | Alert for sessions open longer than 6 hours. A nudge only; sessions never auto-close |
 
-> ⚠️ A photo of the QR shared in a group chat works remotely until it expires (5 min once #72 ships). Mitigated by `maxAttendees`, two-officer attendee review and anomaly alerts. There is no club-wide weekly Rep budget; decay does not verify presence.
+> ⚠️ A photo of the QR shared in a group chat works remotely for up to 5 minutes. Mitigations: the attendee cap, and two officers reviewing a session before it counts.
 
----
-
-## 5. Rep (voting power) protection — v1
-
-Attendance tokens and Rep are separate: tokens mint instantly as a record; **Rep gains voting power only after two officers approve and the recipient's credit page lands.** Each verified eligible attendance earns 10 nominal Rep; current influence gradually decays while lifetime attendance/ATs remain permanent.
+## 5. Standing (voting power)
 
 | Feature | Status | Details |
 |---|---|---|
-| Rep is soulbound | 🔧 | Decay-aware `IVotes`, no transfer/approve surface or usable delegation; each account is its own delegate. Ordinary OZ `Votes` checkpoints do not decay automatically (#68) |
-| Rep pending until a second officer confirms | 🔧 | Officer A closes with the sorted unique AT-holder list → Pending (zero power). A different officer B (or Timelock) confirms, fixing one recognition timestamp; anyone credits sequential pages. Pending never expires; any officer can reject while Pending. Empty lists complete without credit (#50) |
-| Rep only for real token holders | 🔧 | Only listed addresses that hold that session's attendance token are credited, at most `maxAttendees` |
-| Full attendance award | 🔧 | **10 nominal Rep per eligible attendance**, no pro-rata reduction or supply-dependent award. A 300-attendee session awards 3,000 nominal Rep. No per-member weekly cap, club-wide weekly budget or deferred claims (#50) |
-| Gradual Rep decay | 🔧 | `r × 2^(-(t-t0)/H)`; **180-day half-life provisional** for 5a validation, immutable per deployment. No officer/keeper-triggered epoch rollover or semester reset; new credit does not refresh old Rep (#61, #68) |
-| Historical vote weights and totals | 🔧 | Decay-aware account and total power at timestamp t; fixed proposal snapshot for weight/quorum. Later decay, credits and revokes never rewrite old snapshots. Consistent fixed-point units/rounding; bounded historical reads (#61, #68) |
-| Delayed page credit | 🔧 | Decay measured from the session's common recognition time, no power before the page lands and no retroactive checkpoint. Hash/cursor prevent double-credit. Blocked recipients skip-and-emit without stalling others (#50, #68) |
-| Minimum 2 officers | 🔧 | Enforced in `_revokeRole` (covers revoke + renounce); election templates grant the new officer before revoking the old (#60) |
-| Relay can't create Rep | 🔧 | A leaked relay key can only mint attendance tokens, which carry no Rep |
-| Mint pause | 🔧 | Any officer can pause minting; auto-expires after 14 days; each officer may pause once per 30 days; unpause by 2 officers or the Timelock (#52) |
-| Governance Rep revoke | 🔧 | Timelock removes remaining decayed power and blocks new credit until cleared; historical snapshots stay unchanged. Grants decay from execution and record a reason (#68) |
-| Anomaly alerts | 🟡 | Backend flags sessions whose attendance far exceeds normal; review queue for the confirming officer |
-| Legacy Rep import is computed on-chain | 🔧 | Derive nominal Rep on-chain from closed sessions in the frozen legacy registry, at most 10× legacy ATs. All import batches share a deployment-fixed recognition time, then decay. No proposals until finalized (#51) |
+| Soulbound | 🔧 | Transfers and approvals revert; `delegates(a) == a`; `delegate` / `delegateBySig` revert |
+| Two distinct officers per session | 🔧 | One closes, a different officer (or the Timelock) confirms. Pending sessions count for nothing and never expire. Any officer can reject while Pending |
+| Relay cannot create Standing | 🔧 | Minting an attendance token adds no voting power until the session is confirmed |
+| Fixed rule | 🔧 | 10 per confirmed attendance, halved every half-life (180 days, immutable, 30–3650 days) |
+| Stable past values | 🔧 | A session's tokens cannot change after it closes and it counts only from its confirmation time, so past snapshots recompute exactly |
+| Bounded gas | 🔧 | Reads walk confirmed sessions (about 10k gas each); about 4M gas at 400 sessions. Check against paymaster gas caps |
+| No Standing revoke | 📝 | A confirmed session cannot be undone; a bad token means rejecting the whole session before confirmation (#113) |
 
-> ⚠️ **Changed threat model — review before deployment:** two colluding officers can approve repeated fabricated sessions, creating fresh Rep with **no weekly issuance-rate bound**. Decay does not prevent capture before governance removes them. Governance revoke/removal depend on honest governance still having control. Mint pause does not block existing Pending confirmations; two colluders can unpause each other. Do not carry forward the old "up to the weekly budget" guarantee (#50).
-> 🟡 **Decay is required in v1:** inactive influence fades, AT history stays permanent. Validate the half-life, fixed-point precision, and proposal recovery after long inactivity before deployment (#52, #61, #68).
-
----
-
-## 6. Smart contracts
+## 6. Contracts
 
 | Feature | Status | Details |
 |---|---|---|
-| Soulbound attendance tokens | ✅ | `_update` reverts on any transfer (`from != 0`); `setApprovalForAll` reverts |
-| Role-based access control | ✅ | OpenZeppelin `AccessControl`: `DEFAULT_ADMIN_ROLE`, `ADMIN_ROLE`, `RELAY_ROLE` |
-| Re-entrancy guard on mint | ✅ | `nonReentrant` |
-| Custom errors, events for every state change | ✅ | `SessionNotActive`, `AlreadyCheckedIn`, `Soulbound`, … |
-| No upgradeable proxies, no `tx.origin`, no `selfdestruct` | ✅ | Enforced by `smart-contract/CLAUDE.md` |
-| Optimizer on + bytecode size check | 🔧 | `optimizer = true`, 200 runs; `forge build --sizes` on every contract (#54) |
-| Bounded governance parameters | 🔧 | Voting delay 1 h–7 d · voting period 3–14 d · Timelock delay 1–7 d · quorum 5–30% · proposal threshold 10–1,000 Rep (#66) |
-| Snapshot quorum and inactivity recovery | 🔧 | `max(numerator × supply(t), min(minQuorum, 50% × supply(t)))` uses **decayed snapshot supply**. Positive-supply floor is clamped, but proposal-threshold recovery and zero/dust supply behavior must be resolved/tested before deploy (#52, #61) |
-| Timelock roles exact | 🔧 | Governor = proposer + canceller; guardian = canceller only (bootstrap); deployer renounces (#62) |
-| Timestamp use | 🔧 | Allowed for gradual decay, recognition timestamps, ERC-6372 clock, pause/guardian expiry and durations; never caller authorization. No weekly Rep buckets or officer-controlled epoch rollover |
-| Mint without receiver hook; batch skips duplicates | 🔧 | One bad recipient can't revert a whole batch (#59) |
-| Paginated Rep crediting | 🔧 | Close stores list hash; full 10 nominal Rep is credited in sequential pages with common recognition time. Gas tests hold every transaction under 10M, including blocked recipients and long inactivity (#50, #68, #75) |
-| Governor timelock fixed | 🔧 | `updateTimelock` reverts: the registry and Rep admin is permanently the original Timelock |
-| Self-revocation of Governor roles | 📝 | A passed proposal could remove the Governor's Timelock roles and end governance. Open for the audit |
-
----
+| Timelock is the only registry admin | 🔧 | `_grantRole` / `_revokeRole` overrides; the deploy script verifies the handoff |
+| Officer floor of 2 | 🔧 | Covers revoke and renounce; invariant-tested |
+| Bounded governance parameters | 🔧 | Voting delay 1 h–7 d · voting period 3–14 d · Timelock delay 1–7 d · quorum 5–30% · proposal threshold 10–1,000 |
+| Reachable quorum | 🔧 | `max(10% of supply, min(100, supply / 2))` at the proposal snapshot |
+| Governor's Timelock is fixed | 🔧 | `updateTimelock` reverts |
+| Pause blocks minting only | 🔧 | 14 days; each officer once per 30 days; unpause needs two officers or the Timelock |
+| Gas bounds | 🔧 | Every officer and relay transaction under 10M gas (`Gas.t.sol`) |
+| Audit | 🟡 | None yet. External review before mainnet |
+| ⚠️ For the audit | | A passed proposal could revoke the Governor's own Timelock roles and end governance. Decide whether to prevent it |
 
 ## 7. Relay and transactions
 
 | Feature | Status | Details |
 |---|---|---|
-| Gasless for members | ✅ | Backend wallet pays all mint gas |
-| Async mint queue with retries | ✅ | BullMQ, 3 attempts, exponential backoff |
-| Nonce-collision avoidance | ✅ | Single worker, `concurrency: 1` |
-| Gasless voting | 🟡 | Members sign `castVoteBySig`; relay submits; **anyone** can submit a signed vote. Relay cannot forge it, but can censor its own submissions; independent verification and a funded fallback are needed (#58) |
-| Censorship check from the frontend | 🟡 | Frontend reads `hasVoted` over public RPC, not via the backend, and warns if a signed vote hasn't landed (#58) |
-| One tx per relayed vote (no Multicall) | 🟡 | One bad vote can't revert others (#59) |
-| Nonce manager with stuck-tx replacement | 🟡 | Single sender, gas-bump / replace; `SUBMITTED` state before `CONFIRMED` after N confirmations (#59) |
-| Relay key rotation runbook | 🟡 | Pause → governance rotates `RELAY_ROLE` (#52) |
-| Sessions stay mintable while open | ⚠️ / 📝 | A leaked relay key can mint tokens into open sessions; once v1 ships those carry no Rep (cosmetic) |
-
----
+| Gasless check-in | ✅ | The backend wallet pays mint gas |
+| Postgres-backed mint queue | ✅ | A `PENDING` row in `check_ins` is the queue entry; one worker mints the oldest first, 3 attempts with backoff, then reconciles against the chain. Run one backend instance |
+| Sponsored voting | 🟡 | CDP Paymaster via Privy smart wallets. Members can always vote by paying gas themselves |
+| Relay key rotation | 🔧 | Pause, then a governance proposal rotates `RELAY_ROLE` (see `smart-contract/DEPLOY.md`) |
 
 ## 8. Backend API
 
 | Feature | Status | Details |
 |---|---|---|
 | Zod validation on request bodies | ✅ | `validate()` middleware |
-| Uniform error format, no stack traces | ✅ | Global error handler returns `{ error: { code, message } }` |
-| Async errors reach the error handler | ✅ | `express-async-errors` |
-| Admin auth checks the chain, fails closed | ✅ | `adminMiddleware` reads on-chain `ADMIN_ROLE` on every request; RPC failure → `503`, not access (`backend/src/middleware/admin.ts`) |
-| Governance-only role changes | ✅ API / 🟡 on-chain | The API has no grant or revoke route and no admin signer; regression tests hold that even with the old key configured. `GET /api/v1/admin/roles` is read-only and reconciles records against `hasRole`. On-chain enforcement through Governor + Timelock arrives with the Phase 5 contracts (#82, #55) |
-| Live officer checks stay live | ✅ | The authoritative officer source is the registry's on-chain `hasRole(ADMIN_ROLE)`, read on every session, QR, export and PII request with no cache, so a revoked officer loses access on their next request. RPC failure fails closed (#69) |
-| CORS | ✅ | Exact-match origin allowlist from `CORS_ORIGINS` (required at startup); methods `GET, POST, PATCH, DELETE` and headers `Authorization, Content-Type` only (#80) |
-| Security headers | ✅ | `helmet` on the API: `default-src 'none'; frame-ancestors 'none'`, HSTS, `nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: no-referrer`; no `X-Powered-By`. Only the public SVG art routes are cross-origin embeddable (#81) |
+| Uniform errors, no stack traces | ✅ | `{ error: { code, message } }` |
+| Admin auth checks the chain and fails closed | ✅ | `adminMiddleware` reads on-chain `ADMIN_ROLE` on every request; an RPC failure is `503`, not access |
+| No role-change route | ✅ | `GET /api/v1/admin/roles` is read-only (#82) |
+| CORS | ✅ | Exact-match allowlist from `CORS_ORIGINS` (#80) |
+| Security headers | ✅ | `helmet`; only the public SVG art routes are cross-origin embeddable (#81) |
 | Structured logging | ✅ | pino; no `console.log` |
-
----
 
 ## 9. Data and privacy
 
 | Feature | Status | Details |
 |---|---|---|
-| No PII on public endpoints | ✅ | Public `GET /members` strips `linkedAccount` (email/social) and internal ids; PII only behind the admin gate |
-| Wallet address as public identity | ✅ | Vault/stats are public by address, with no PII |
-| Per-club PII scoping | 🔵 | Needed once there are multiple clubs (#57) |
-| Secrets only in env vars | ✅ | Never committed; `.env.example` holds placeholders only |
+| No PII on public endpoints | ✅ | Public `GET /members` strips email and linked accounts; PII only behind the admin gate |
+| Wallet address as public identity | ✅ | Vault and stats are public by address and carry no PII |
+| Secrets only in env vars | ✅ | Never committed; `.env.example` holds placeholders |
 
----
-
-## 10. Governance (v1)
+## 10. Frontend and operations
 
 | Feature | Status | Details |
 |---|---|---|
-| On-chain voting with Rep | 🟡 | OZ Governor + Timelock reading decay-aware IVotes. Member signatures are relayed; weight/quorum fixed at proposal snapshot, independent of later decay (#61, #68) |
-| Officer elections via proposals | 🟡 | All role grants and revocations require approved governance proposals and Timelock execution; no direct officer or backend-signer bypass (#82). Proposals call `grantRole` / `revokeRole(ADMIN_ROLE)`; one semester per term by convention. Approval-voting elections contract is v2 (#53) |
-| Proposing needs gas | 🟡 | Officers (and funded members) propose directly; gasless proposals are v2 (#63) |
-| Timelock delay on every change | 🟡 | 1–7 days (bounded) so members can react to a bad proposal |
-| Guardian veto during bootstrap | 🟡 | Cancel-only; renounced after the first election or expired after 120 days |
-
----
-
-## 11. Frontend
-
-| Feature | Status | Details |
-|---|---|---|
-| No secrets in the client | ✅ | Only `NEXT_PUBLIC_*` values (Privy app id, API URL) |
-| Security headers | ✅ | `frame-ancestors 'none'`, HSTS, `nosniff`, `Referrer-Policy`, `Permissions-Policy` (camera for this origin only). No script/connect CSP, so Privy keeps working (#81) |
+| No secrets in the client | ✅ | Only `NEXT_PUBLIC_*` values |
+| Security headers | ✅ | `frame-ancestors 'none'`, HSTS, `nosniff`, `Referrer-Policy`, `Permissions-Policy` (#81) |
 | Fail fast without Privy config | ✅ | `next.config.mjs` fails dev and build when `NEXT_PUBLIC_PRIVY_APP_ID` is missing (#49) |
-| Current influence and permanent history | 🟡 | Show pending officer approval, approved-awaiting-credit and credited influence with an as-of time. Current Rep decays without new events; timestamp/refresh caches. Lifetime AT/history is separate. No weekly-deferred-credit UI (#61, #68) |
+| CI | ✅ | Contract tests, backend build and tests, frontend build and typecheck |
+| Testnet first | ✅ | Base Sepolia; mainnet only after a pilot and an audit |
+| Relay balance monitoring | ✅ | Backend warns below `RELAY_MIN_BALANCE_ETH` |
 
----
+## Open decisions
 
-## 12. Operations
-
-| Item | Status | Details |
-|---|---|---|
-| CI: contract tests, backend build+test, frontend build+typecheck | ✅ | `.github/workflows/ci.yml` |
-| Testnet first | ✅ | Base Sepolia; mainnet only after a pilot semester + audit |
-| Relay balance monitoring | 🟡 | Alert below threshold; small hot balance, top-ups from cold wallet (#73 for per-club budgets in v2) |
-| Officer wallet funding | 🟡 | Small Base ETH per officer; who funds it is an open decision |
-| Audits | 🟡 | `contract-auditor` + `security-reviewer` on the 5a code; external audit before mainnet |
-
----
-
-## Open security decisions
-
-- Guardian Safe signers
-- Who funds officer wallets, and how much
-- Validate provisional 180-day half-life and fixed-point precision/rounding during 5a; immutable per deployment
-- Validate provisional proposal threshold 30 Rep and minQuorum 100 Rep; define recovery when everyone falls below threshold, and zero/dust-supply behavior **before deployment** (#52, #61, #68). Current behavior is recorded in `MASTER_PLAN.md` → 5a implementation record
-- Review repeated-session officer collusion without aggregate Rep issuance limits; decay is not an anti-farming control (#50)
-- Verify historical indexer/Tally compatibility on a testnet deployment (#68). Bounded gas after long inactivity is tested (#75)
-
----
-
-## Decision log
-
-| Date | Decision |
-|---|---|
-| 2026-11-02 | Pivot to a DAO: soulbound Rep from attendance, on-chain voting, officer elections; only members + officers |
-| 2026-11-03 | v1 = our club only; multi-club and approval elections → v2. Earlier deferral of Rep decay is **superseded by Revision 3.3 below**. |
-| 2026-11-03 | Rep requires two-officer sign-off; pending Rep has no voting power |
-| 2026-11-03 | No time limits on creating sessions / QR codes |
-| 2026-11-03 | QR codes valid for 5 minutes |
-| 2026-11-03 | Officer sets max attendance per session; minimum 2 officers |
-| 2026-11-03 | **Historical, superseded:** supply-based session cap, per-member weekly cap, club-wide weekly budget and deferred claims from Revision 3.1/3.2 are removed by Revision 3.3. |
-| 2026-11-03 | Dashboard warning for sessions left open (no auto-close) |
-| 2026-11-03 | All role grants and revocations require governance approval and Timelock execution; officers must not change roles directly. Existing backend default-admin bypass and deployment key audit tracked in #82; retirement in #55 |
-| 2026-11-03 | **Revision 3.3 (owner): Colony-inspired participation reputation in v1.** Full 10 nominal Rep per verified eligible attendance after two-officer approval; gradual decay; fixed vote snapshots; permanent AT/lifetime history. No supply-based session reductions, weekly Rep caps/budgets or deferred claims. Half-life 180 days is provisional, not a final numeric policy. Treasury/gas budgets are separate. Review collusion and inactivity-recovery implications before deployment. |
+- Break the officer-attests-attendance, attendance-elects-officers loop (#113).
+- Document what happens after an election result, given the school's own rules (#114).
+- `.edu` gating and one account per email (#71).
+- Who funds officer wallets, and the paymaster's gas caps against the 4M-gas read at 400 sessions.
+- Whether a passed proposal may revoke the Governor's own roles.

@@ -1,8 +1,8 @@
 **ALWAYS RESPOND IN ENGLISH**
 
-## Club DAO v1 design authority
+## Club DAO design authority
 
-For Phase 5 work, follow `MASTER_PLAN.md` (Phase 5). See #50, #61, #68 and #77.
+The member-facing design is `README.md`; contract rules are `smart-contract/CLAUDE.md`; the trust model is `SECURITY.md`. The voting power is called **Standing** (never "Rep"). Open design questions: #113, #114.
 
 ## Rules
 - Run independent tool calls in parallel

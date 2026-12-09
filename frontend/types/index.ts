@@ -148,7 +148,6 @@ export interface AdminRole {
 // Check-in response from POST /api/v1/check-in
 export interface CheckInResponse {
   checkInId: string;
-  jobId: string;
   sessionId: string;
   memberAddress: string;
   status: 'PENDING';
