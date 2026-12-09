@@ -52,7 +52,7 @@ contract ClubTimelockTest is ClubBase {
         vm.expectRevert(abi.encodeWithSelector(ClubTimelock.DelayOutOfBounds.selector, 8 days));
         timelock.updateDelay(8 days);
         vm.expectEmit(address(timelock));
-        emit TimelockController.MinDelayChange(2 days, 3 days);
+        emit TimelockController.MinDelayChange(1 days, 3 days);
         timelock.updateDelay(3 days);
         vm.stopPrank();
         assertEq(timelock.getMinDelay(), 3 days);
@@ -62,14 +62,14 @@ contract ClubTimelockTest is ClubBase {
         vm.prank(address(timelock));
         timelock.updateDelay(5 days);
         vm.prank(address(governor));
-        vm.expectRevert(abi.encodeWithSelector(TimelockController.TimelockInsufficientDelay.selector, 2 days, 5 days));
-        timelock.schedule(address(rep), 0, "", 0, 0, 2 days);
+        vm.expectRevert(abi.encodeWithSelector(TimelockController.TimelockInsufficientDelay.selector, 1 days, 5 days));
+        timelock.schedule(address(registry), 0, "", 0, 0, 1 days);
     }
 
     function test_guardian_cannotSchedule() public {
         vm.prank(guardian);
         vm.expectRevert();
-        timelock.schedule(address(rep), 0, "", 0, 0, 2 days);
+        timelock.schedule(address(registry), 0, "", 0, 0, 1 days);
     }
 
     function test_expireGuardian_afterTheTermByAnyone() public {
