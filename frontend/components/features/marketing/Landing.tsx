@@ -46,7 +46,7 @@ export default function Landing() {
               <li key={section.id} className="border-t border-line">
                 <details className="group">
                   <summary className="flex cursor-pointer list-none items-center justify-between gap-6 py-5 text-lg font-semibold leading-7 transition-colors hover:text-green sm:text-xl [&::-webkit-details-marker]:hidden">
-                    {withEmphasis(section.title)}
+                    <span>{withEmphasis(section.title)}</span>
                     <span
                       aria-hidden="true"
                       className="shrink-0 text-content-secondary transition-transform duration-200 group-open:rotate-45 group-open:text-green"
