@@ -1,9 +1,21 @@
+import { Fragment } from 'react';
 import EnterButton from '@/components/features/marketing/EnterButton';
 import TokenFan from '@/components/features/marketing/TokenFan';
 import Brand from '@/components/shared/Brand';
 import Footer from '@/components/shared/Footer';
 import PageContainer from '@/components/shared/PageContainer';
 import { APP_NAME, DOC_SECTIONS } from '@/lib/constants';
+
+// Text between asterisks is italic, e.g. "*Standing*".
+function withEmphasis(text: string) {
+  return text.split(/(\*[^*]+\*)/).map((part, index) =>
+    part.startsWith('*') && part.endsWith('*') ? (
+      <em key={index}>{part.slice(1, -1)}</em>
+    ) : (
+      <Fragment key={index}>{part}</Fragment>
+    ),
+  );
+}
 
 export default function Landing() {
   return (
@@ -34,7 +46,7 @@ export default function Landing() {
               <li key={section.id} className="border-t border-line">
                 <details className="group">
                   <summary className="flex cursor-pointer list-none items-center justify-between gap-6 py-5 text-lg font-semibold leading-7 transition-colors hover:text-green sm:text-xl [&::-webkit-details-marker]:hidden">
-                    {section.title}
+                    {withEmphasis(section.title)}
                     <span
                       aria-hidden="true"
                       className="shrink-0 text-content-secondary transition-transform duration-200 group-open:rotate-45 group-open:text-green"
@@ -43,7 +55,7 @@ export default function Landing() {
                     </span>
                   </summary>
                   <p className="max-w-[60ch] animate-fade-in pb-6 text-base leading-7 text-content-secondary">
-                    {section.body ?? 'Coming soon'}
+                    {withEmphasis(section.body ?? 'Coming soon')}
                   </p>
                 </details>
               </li>
