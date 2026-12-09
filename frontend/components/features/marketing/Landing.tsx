@@ -15,7 +15,7 @@ export default function Landing() {
         <PageContainer className="grid flex-1 items-center gap-8 pb-16 md:grid-cols-2">
           <div>
             <p className="mb-4 font-mono text-sm text-content-secondary">{APP_NAME}</p>
-            <h1 className="mb-10 text-[48px] leading-[52px] sm:text-[72px] sm:leading-[76px]">
+            <h1 className="mb-10 text-[48px] leading-[52px] tracking-[-0.03em] sm:text-[72px] sm:leading-[76px]">
               Your club,
               <br />
               onchain

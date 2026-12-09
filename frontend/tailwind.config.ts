@@ -49,16 +49,11 @@ const config: Config = {
       fontWeight: { bold: '600' },
       keyframes: {
         fadeInUp: { from: { opacity:'0', transform:'translateY(6px)' }, to: { opacity:'1', transform:'none' } },
-        fanDrift: { from: { transform:'rotateX(16deg) rotateY(-32deg)' }, to: { transform:'rotateX(4deg) rotateY(14deg)' } },
-        fanBreathe: {
-          from: { transform:'translateZ(var(--fan-z)) rotate(calc(var(--fan-a) * 0.7))' },
-          to: { transform:'translateZ(calc(var(--fan-z) * 1.7)) rotate(calc(var(--fan-a) * 1.1))' },
-        },
+        fanOut: { from: { opacity:'0', transform:'rotate(0deg)' }, to: { opacity:'1', transform:'rotate(var(--fan-a))' } },
       },
       animation: {
         'fade-in': 'fadeInUp 0.4s ease-out both',
-        'fan-drift': 'fanDrift 9s ease-in-out infinite alternate',
-        'fan-breathe': 'fanBreathe 5s ease-in-out infinite alternate',
+        'fan-out': 'fanOut 0.6s cubic-bezier(0.2, 0.7, 0.2, 1) both',
       },
     },
   },
