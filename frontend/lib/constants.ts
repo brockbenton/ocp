@@ -23,7 +23,7 @@ export const DOC_SECTIONS: { id: string; title: string; body?: string }[] = [
   {
     id: 'what-is-standing',
     title: 'What is *Standing*?',
-    body: "*Standing* is your voting power in OCP. You earn 10 for each meeting you attend. Scan the QR code in the room to get an attendance token. Once two officers confirm the attendee list, the *Standing* is credited. It can't be bought, sold, transferred or delegated. It decays with a 180-day half-life, so 100 becomes 50 after six months without a meeting. Your attendance history never decays.",
+    body: "*Standing* is your voting power in OCP. You earn 10 for each meeting you attend. Scan the QR code in the room to get an attendance token. Once two officers confirm the attendee list, the *Standing* is credited. It can't be bought, sold, transferred or delegated. It decays with a 180-day half-life: 100 becomes 50 after six months without a meeting, and 25 after a year. That keeps seniority from dominating, because influence follows who is active now, and members are ranked from most to least active. Your attendance history never decays.",
   },
   {
     id: 'voting',
