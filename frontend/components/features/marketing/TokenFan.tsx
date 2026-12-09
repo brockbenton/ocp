@@ -1,6 +1,6 @@
 import type { CSSProperties } from 'react';
 import TokenCard from '@/components/shared/TokenCard';
-import { TOKEN_COLORS, type TokenColor } from '@/lib/tokenArt';
+import type { TokenColor } from '@/lib/tokenArt';
 
 interface FanCard {
   editionNumber: number;
@@ -9,7 +9,7 @@ interface FanCard {
   color: TokenColor;
 }
 
-// Sample meetings, oldest first. Green is the newest, so it sits on top.
+// Sample meetings, oldest first. The newest sits on top at the right.
 const CARDS: FanCard[] = [
   { editionNumber: 96, topic: 'Reading a block explorer', date: 'Feb 28, 2026', color: 'purple' },
   { editionNumber: 104, topic: 'Wallets 101', date: 'Mar 07, 2026', color: 'yellow' },
@@ -18,51 +18,33 @@ const CARDS: FanCard[] = [
   { editionNumber: 128, topic: 'Intro to Solidity', date: 'Apr 04, 2026', color: 'green' },
 ];
 
-const SPREAD_DEG = 14;
-const LAYER_GAP_PX = 22;
-const THICKNESS_PX = 12;
-const STAGGER_S = 0.5;
-const CARD_SHADOW = '0 24px 48px rgb(0 0 0 / 0.5)';
+const SPREAD_DEG = 9;
 
-// The card's sides run back from its face, turning a flat card into a slab.
-const EDGES: CSSProperties[] = [
-  { left: 0, top: 0, width: THICKNESS_PX, height: '100%', transformOrigin: 'left', transform: 'rotateY(90deg)' },
-  { left: '100%', top: 0, width: THICKNESS_PX, height: '100%', transformOrigin: 'left', transform: 'rotateY(90deg)' },
-  { left: 0, top: 0, width: '100%', height: THICKNESS_PX, transformOrigin: 'top', transform: 'rotateX(-90deg)' },
-  { left: 0, top: '100%', width: '100%', height: THICKNESS_PX, transformOrigin: 'top', transform: 'rotateX(-90deg)' },
-];
-
+// A flat hand of cards held at the bottom edge, like playing cards.
+// Pointing at a card lifts it out of the hand. The outer wrapper stays put so the
+// hover target does not move while the card under the cursor lifts.
 export default function TokenFan() {
   const middle = (CARDS.length - 1) / 2;
   return (
     <div
       aria-hidden="true"
-      className="pointer-events-none relative grid h-[380px] place-items-center [perspective:1200px] md:h-[520px]"
+      className="pointer-events-none relative mx-auto h-[360px] w-full max-w-[480px] -translate-y-10 md:h-[500px] md:-translate-y-16"
     >
-      <div className="scale-[0.66] [transform-style:preserve-3d] md:scale-100">
-        <div className="relative h-[280px] w-[210px] animate-fan-drift [transform-style:preserve-3d] [transform:rotateX(10deg)_rotateY(-10deg)]">
+      <div className="absolute inset-x-0 bottom-0 flex justify-center">
+        <div className="relative h-[300px] w-[200px] origin-bottom scale-[0.8] md:h-[340px] md:scale-100">
           {CARDS.map((card, index) => {
             const style = {
               '--fan-a': `${(index - middle) * SPREAD_DEG}deg`,
-              '--fan-z': `${index * LAYER_GAP_PX}px`,
-              animationDelay: `${-index * STAGGER_S}s`,
-              transform: 'translateZ(var(--fan-z)) rotate(var(--fan-a))',
+              zIndex: index,
             } as CSSProperties;
             return (
               <div
                 key={card.editionNumber}
-                className="absolute inset-0 origin-[50%_130%] animate-fan-breathe [transform-style:preserve-3d]"
+                className="group pointer-events-auto absolute inset-x-0 top-0 origin-[50%_160%] [transform:rotate(var(--fan-a))]"
                 style={style}
               >
-                {EDGES.map((edge) => (
-                  <div
-                    key={`${edge.left}-${edge.top}`}
-                    className="absolute brightness-75"
-                    style={{ ...edge, background: TOKEN_COLORS[card.color] }}
-                  />
-                ))}
-                <div className="h-full" style={{ boxShadow: CARD_SHADOW }}>
-                  <TokenCard {...card} className="h-full" />
+                <div className="shadow-[0_8px_24px_rgb(0_0_0_/_0.4)] transition-transform duration-200 ease-out motion-reduce:transition-none [@media(hover:hover)]:group-hover:-translate-y-6">
+                  <TokenCard {...card} />
                 </div>
               </div>
             );
