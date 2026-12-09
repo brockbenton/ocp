@@ -18,27 +18,22 @@ export const DOC_SECTIONS: { id: string; title: string; body?: string }[] = [
   {
     id: 'what-is-a-dao',
     title: 'What is a DAO?',
-    body: "A DAO is a group that runs on rules written into smart contracts, not on one person's say-so. Members vote on proposals, the votes are public, and the contract carries out the result.",
+    body: "A DAO is an organization whose rules are enforced by smart contracts, not by an administrator. Membership and voting power are recorded onchain, and any change to the rules has to pass through a contract. Members vote on proposals, the votes are public, and the contract carries out the result.",
   },
   {
-    id: 'ocp-structure',
-    title: 'How does OCP design its DAO structure?',
-    body: "You check in at a meeting and get a token that can't be transferred. Once two officers confirm the attendee list, each person on it earns 10 Standing, which is your voting power. Standing can't be bought, sold or delegated, and it fades with a 180-day half-life if you stop showing up. Your attendance history never fades.",
-  },
-  {
-    id: 'earn-standing',
-    title: 'How do I earn Standing?',
-    body: 'Go to meetings. Scan the QR code in the room, which expires after 5 minutes, to get your attendance token. When two officers confirm the list, you earn 10 Standing for that meeting.',
+    id: 'what-is-standing',
+    title: 'What is *Standing*?',
+    body: "*Standing* is your voting power in OCP. You earn 10 for each meeting you attend. Scan the QR code in the room, which expires after 5 minutes, to get an attendance token. Once two officers confirm the attendee list, the *Standing* is credited. It can't be bought, sold, transferred or delegated. It decays with a 180-day half-life, so 100 becomes 50 after six months without a meeting. Your attendance history never decays.",
   },
   {
     id: 'voting',
-    title: 'How does voting and proposals work?',
-    body: 'Anyone with Standing can vote, and it costs nothing. You sign in your wallet and OCP sends it for you. To create a proposal you need 30 Standing and a little ETH for the fee. Voting opens a day after a proposal is posted and runs for seven days. If it passes, it waits two more days and then runs.',
+    title: 'How do voting and proposals work?',
+    body: 'Anyone with *Standing* can vote, and it costs nothing. You sign the vote in your wallet and OCP sends it for you. To create a proposal you need 30 *Standing* and a little ETH for the fee. Voting opens a day after a proposal is posted and runs for seven days. If it passes, it waits two more days and then runs. Officers are chosen the same way, by proposal.',
   },
   {
     id: 'why-ocp',
     title: 'Why OCP for university organizations?',
-    body: 'Student clubs lose their officers every year, and the attendance records usually go with them. OCP keeps them onchain, where the next board can read them, and members sign in with email without needing to know crypto first.',
+    body: "Student clubs lose their officers every year, and attendance records end up in Google Forms nobody can find. OCP gives a club a permanent, public record of who showed up, and ties voting power to showing up, not to who joined first. Officers can't add or remove each other without a vote, so a handoff doesn't depend on one person's login. Members sign in with email, so nobody needs to know crypto to take part.",
   },
 ];
 
