@@ -6,7 +6,6 @@ import { adoptUnscopedSessions } from './lib/session';
 
 const required = [
   'DATABASE_URL',
-  'REDIS_URL',
   'ALCHEMY_API_KEY',
   'CONTRACT_ADDRESS',
   'RELAY_PRIVATE_KEY',

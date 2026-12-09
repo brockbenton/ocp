@@ -15,7 +15,7 @@ OCP's v1 DAO gives members nontransferable **Rep** for verified attendance. Rep 
 ## Quick start
 
 - Contract: `cd smart-contract && forge test`
-- Backend: `cd backend && npm i && npm run dev` — needs Postgres + Redis (copy `.env`).
+- Backend: `cd backend && npm i && npm run dev` — needs Postgres (copy `.env`).
 - Frontend: `cd frontend && npm i && npm run dev`
 
 CI (GitHub Actions) runs contract tests, backend build/tests, and the frontend build on every PR. See `MASTER_PLAN.md` for the full design.

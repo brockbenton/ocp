@@ -1,12 +1,20 @@
-import { Worker, Job } from 'bullmq';
-import { parseEther } from 'viem';
-import { MINT_QUEUE, MintJobData } from '../lib/queue';
+import { getAddress, parseEther } from 'viem';
 import { mintOnChain, getRelayBalanceWei, relayAddress } from '../services/relay.service';
 import { tokenBalanceOnChain } from '../services/onchain.service';
 import prisma from '../lib/prisma';
 import logger from '../lib/logger';
 
-const connection = { url: process.env.REDIS_URL ?? 'redis://localhost:6379' };
+export interface MintJobData {
+  checkInId: string;
+  memberAddress: `0x${string}`;
+  sessionIdOnchain: string;
+}
+
+// The queue is the check_ins table: a PENDING row is a mint waiting to happen.
+const POLL_INTERVAL_MS = 2000;
+const MAX_ATTEMPTS = 3;
+const BACKOFF_BASE_MS = 2000;
+const BATCH_SIZE = 10;
 
 // Below this the relay wallet likely can't pay gas, so mints will fail.
 const RELAY_MIN_BALANCE_ETH = process.env.RELAY_MIN_BALANCE_ETH ?? '0.005';
@@ -78,27 +86,80 @@ export async function reconcileFailedMint(data: MintJobData): Promise<void> {
     .catch((e: Error) => logger.error({ msg: 'Failed to update checkIn status', checkInId, err: e.message }));
 }
 
-export function startMintWorker(): Worker<MintJobData> {
-  const worker = new Worker<MintJobData>(
-    MINT_QUEUE,
-    async (job: Job<MintJobData>) => {
-      logger.info({ msg: 'Processing mint job', jobId: job.id, ...job.data });
-      await runMintJob(job.data);
+interface Retry {
+  attempts: number;
+  notBefore: number;
+}
+
+/** Wait before retry number `attempts` (2s, 4s, ...). */
+export function backoffMs(attempts: number): number {
+  return BACKOFF_BASE_MS * 2 ** (attempts - 1);
+}
+
+/**
+ * Mints the oldest PENDING check-ins one at a time. One at a time prevents on-chain
+ * nonce collisions; run a single backend instance. A failed mint waits out its backoff,
+ * and after MAX_ATTEMPTS the row is reconciled to CONFIRMED or FAILED.
+ */
+export async function processPendingMints(retries: Map<string, Retry>): Promise<number> {
+  const now = Date.now();
+  const waiting = [...retries].filter(([, retry]) => retry.notBefore > now).map(([id]) => id);
+  const pending = await prisma.checkIn.findMany({
+    where: { mintStatus: 'PENDING', id: { notIn: waiting } },
+    orderBy: { checkedInAt: 'asc' },
+    take: BATCH_SIZE,
+    select: {
+      id: true,
+      member: { select: { walletAddress: true } },
+      session: { select: { sessionIdOnchain: true } },
     },
-    // concurrency: 1 — prevents on-chain nonce collisions when multiple mints are queued simultaneously
-    { connection, concurrency: 1 },
-  );
-
-  worker.on('failed', async (job: Job<MintJobData> | undefined, err: Error) => {
-    if (!job) return;
-    logger.error({ msg: 'Mint job failed', jobId: job.id, err: err.message });
-
-    if ((job.attemptsMade ?? 0) >= (job.opts.attempts ?? 3)) {
-      await reconcileFailedMint(job.data);
-    }
   });
+
+  for (const row of pending) {
+    const data: MintJobData = {
+      checkInId: row.id,
+      memberAddress: getAddress(row.member.walletAddress),
+      sessionIdOnchain: row.session.sessionIdOnchain,
+    };
+    try {
+      logger.info({ msg: 'Processing mint job', ...data });
+      await runMintJob(data);
+      retries.delete(row.id);
+    } catch (err) {
+      const attempts = (retries.get(row.id)?.attempts ?? 0) + 1;
+      logger.error({ msg: 'Mint job failed', checkInId: row.id, attempts, err: (err as Error).message });
+      if (attempts >= MAX_ATTEMPTS) {
+        retries.delete(row.id);
+        await reconcileFailedMint(data);
+      } else {
+        retries.set(row.id, { attempts, notBefore: Date.now() + backoffMs(attempts) });
+      }
+    }
+  }
+  return pending.length;
+}
+
+export function startMintWorker(): { stop: () => void } {
+  const retries = new Map<string, Retry>();
+  let stopped = false;
+  let timer: NodeJS.Timeout | undefined;
+
+  const tick = async () => {
+    try {
+      await processPendingMints(retries);
+    } catch (err) {
+      logger.error({ msg: 'Mint worker poll failed', err: (err as Error).message });
+    }
+    if (!stopped) timer = setTimeout(tick, POLL_INTERVAL_MS);
+  };
 
   logger.info({ msg: 'Mint worker started' });
   void logRelayBalance();
-  return worker;
+  void tick();
+  return {
+    stop: () => {
+      stopped = true;
+      if (timer) clearTimeout(timer);
+    },
+  };
 }
