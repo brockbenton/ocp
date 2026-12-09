@@ -1,8 +1,8 @@
 # Backend — Rules & Conventions
 
-## Phase 5 v1 target: participation reputation
+## Club DAO
 
-The current attendance backend is not yet the DAO implementation. For Phase 5, follow `../MASTER_PLAN.md`.
+The backend still targets the legacy attendance contract and is not yet on the new `AttendanceRegistry`. The design is in `../README.md` and the contract rules in `../smart-contract/CLAUDE.md`. Voting power is called **Standing**.
 
 ## Stack
 - **Node.js** + **Express** + **TypeScript** (strict)
@@ -26,7 +26,7 @@ backend/
       relay.service.ts  # Transaction relay (mint via contract)
       stats.service.ts  # Attendance stat calculations
     jobs/
-      mint.job.ts       # BullMQ job: send mint transaction
+      mint.job.ts       # polling worker: mints PENDING check-ins from the check_ins table
     middleware/
       auth.ts           # Privy JWT verification
       admin.ts          # Admin role check (on-chain)
@@ -88,7 +88,7 @@ A session is identified by `(registryAddress, sessionIdOnchain)`. Look sessions 
 
 ## Transaction Relay
 - Relay wallet address holds `RELAY_ROLE` on the contract
-- Mints are queued as BullMQ jobs — never blocking the HTTP response
+- Mints are queued as PENDING rows in check_ins and sent by a polling worker — never blocking the HTTP response
 - Job retries: max 3, exponential backoff
 - Failed mints after retries: logged to DB with `status: 'failed'`, alertable
 - Relay wallet balance monitored — alert if below threshold

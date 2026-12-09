@@ -1,22 +1,41 @@
 # Onchain Club Protocol (OCP)
 
-Onchain Club Protocol (OCP) — an onchain protocol for running clubs, starting with a university blockchain club. Members check in at a meeting by scanning a time‑boxed, admin‑signed QR and receive a non‑transferable ERC‑1155 attendance token — minting is **gasless** (a backend relay sponsors it). Tokens power attendance stats, member tiers, and an admin dashboard.
+A DAO for a university club. Showing up earns **Standing**, Standing is voting power, and members vote on officers, budgets and club decisions. Standing cannot be bought, sold, transferred or delegated, and it fades if you stop participating.
 
-## Club DAO v1 design (planned)
+## How it works
 
-OCP's v1 DAO gives members nontransferable **Rep** for verified attendance. Rep sets voting influence and gradually decays, so continued participation maintains it. This is the **target design**, not what the deployed attendance registry does today. See [MASTER_PLAN.md](MASTER_PLAN.md#phase-5--club-dao-v1-our-club) and issues #50, #61, #68 and #77.
+1. An officer starts a meeting. The club app shows a QR code that refreshes every few minutes.
+2. Members scan it and sign in with email, Google or a passkey. A wallet is created for them and the club pays gas, so nobody needs crypto.
+3. Each member receives a soulbound **attendance token** for that meeting.
+4. One officer closes the meeting and a **different officer confirms it**. Only confirmed meetings count.
+5. **Standing** = 10 for every confirmed attendance, halving every 180 days. Attend weekly and you settle near 376. Attend monthly and you settle near 92. Stop coming and it fades, but your attendance history is permanent.
+6. Members vote with their Standing. A decision takes about four days: 1 hour to read a proposal, 3 days to vote, 1 day before it executes.
+
+Standing is meant to decide event and trip priority, who is eligible to run for officer, and budget votes. Today the chain enforces votes and officer changes. The rest is club policy.
+
+## Status
+
+| Piece | State |
+|---|---|
+| Contracts (`AttendanceRegistry`, `ClubGovernor`, `ClubTimelock`) | Built and tested, **not deployed or audited** |
+| Backend and frontend | Running against the **legacy** attendance contract; not yet moved to the new registry |
+| `.edu` email gating | Next ([#71](../../issues/71)) |
+| Open design questions | Officer collusion ([#113](../../issues/113)), what happens after an election ([#114](../../issues/114)) |
+
+Next steps: move the backend and frontend to the new registry, add `.edu` gating, run a Base Sepolia pilot, then an audit before mainnet.
 
 ## Structure
 
-- `smart-contract/` — Solidity + Foundry; soulbound ERC‑1155 `AttendanceRegistry` on Base.
-- `backend/` — Node/Express/TypeScript, PostgreSQL + Prisma, BullMQ mint relay, QR signing.
-- `frontend/` — Next.js 14, Privy (email/Google/passkey), viem, Tailwind.
+- `smart-contract/` Solidity + Foundry: the registry (which is also the voting token), Governor and Timelock.
+- `backend/` Node, Express, TypeScript, PostgreSQL + Prisma: QR signing and the gasless mint relay.
+- `frontend/` Next.js 14, Privy, viem, Tailwind.
+- `design.md` the club's own write-up of the design.
+- `SECURITY.md` trust model, keys and the review checklist.
 
 ## Quick start
 
-- Contract: `cd smart-contract && forge test`
-- Backend: `cd backend && npm i && npm run dev` — needs Postgres (copy `.env`).
+- Contracts: `cd smart-contract && ~/.foundry/bin/forge test`
+- Backend: `cd backend && npm i && npm run dev` (needs Postgres; copy `.env.example`)
 - Frontend: `cd frontend && npm i && npm run dev`
 
-CI (GitHub Actions) runs contract tests, backend build/tests, and the frontend build on every PR. See `MASTER_PLAN.md` for the full design.
-
+CI runs contract tests, backend build and tests, and the frontend build on every PR.
