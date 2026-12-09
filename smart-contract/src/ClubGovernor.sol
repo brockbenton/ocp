@@ -12,10 +12,10 @@ import {GovernorTimelockControl} from "@openzeppelin/contracts/governance/extens
 import {TimelockController} from "@openzeppelin/contracts/governance/TimelockController.sol";
 import {Math} from "@openzeppelin/contracts/utils/math/Math.sol";
 
-import {IERC5805} from "@openzeppelin/contracts/interfaces/IERC5805.sol";
+import {IClubRep} from "./interfaces/IClubRep.sol";
 
 /// @title ClubGovernor
-/// @notice Standing-weighted voting. Weights and quorum are fixed at each proposal's snapshot.
+/// @notice Rep-weighted voting. Weights and quorum are fixed at each proposal's snapshot.
 ///         Every setting governance can change is bounded on-chain.
 contract ClubGovernor is
     Governor,
@@ -34,7 +34,7 @@ contract ClubGovernor is
     uint256 public constant MIN_QUORUM_NUMERATOR = 5;
     uint256 public constant MAX_QUORUM_NUMERATOR = 30;
 
-    /// @notice Participation floor, in Standing units. Never above half the snapshot supply.
+    /// @notice Participation floor, in Rep units. Never above half the snapshot supply.
     uint256 public immutable MIN_QUORUM;
 
     struct Settings {
@@ -50,12 +50,13 @@ contract ClubGovernor is
     error ProposalThresholdOutOfBounds(uint256 proposalThreshold);
     error QuorumNumeratorOutOfBounds(uint256 quorumNumerator);
     error InvalidMinQuorum();
+    error ImportNotFinalized();
     error TimelockIsFixed();
 
-    constructor(IERC5805 standing, TimelockController timelock, Settings memory settings)
-        Governor("Standing Governor")
+    constructor(IClubRep rep, TimelockController timelock, Settings memory settings)
+        Governor("OCP Club Governor")
         GovernorSettings(settings.votingDelay, settings.votingPeriod, settings.proposalThreshold)
-        GovernorVotes(standing)
+        GovernorVotes(rep)
         GovernorVotesQuorumFraction(settings.quorumNumerator)
         GovernorTimelockControl(timelock)
     {
@@ -64,14 +65,25 @@ contract ClubGovernor is
     }
 
     /// @notice `max(numerator * supply, min(MIN_QUORUM, supply / 2))` at the snapshot, where
-    ///         supply is the decayed total Standing. Reachable whenever the supply is positive.
+    ///         supply is the decayed total. Reachable whenever the supply is positive.
     function quorum(uint256 timepoint) public view override(Governor, GovernorVotesQuorumFraction) returns (uint256) {
         uint256 supply = token().getPastTotalSupply(timepoint);
         uint256 fraction = (supply * quorumNumerator(timepoint)) / quorumDenominator();
         return Math.max(fraction, Math.min(MIN_QUORUM, supply / 2));
     }
 
-    /// @dev The registry is permanently administered by the original Timelock, so
+    /// @notice Proposals wait until legacy attendance has been imported.
+    function propose(
+        address[] memory targets,
+        uint256[] memory values,
+        bytes[] memory calldatas,
+        string memory description
+    ) public override returns (uint256) {
+        if (!IClubRep(address(token())).importFinalized()) revert ImportNotFinalized();
+        return super.propose(targets, values, calldatas, description);
+    }
+
+    /// @dev The registry and Rep are permanently administered by the original Timelock, so
     ///      pointing the Governor elsewhere would end governance.
     function updateTimelock(TimelockController) external pure override {
         revert TimelockIsFixed();
