@@ -29,7 +29,6 @@ Next steps: move the backend and frontend to the new registry, add `.edu` gating
 - `smart-contract/` Solidity + Foundry: the registry (which is also the voting token), Governor and Timelock.
 - `backend/` Node, Express, TypeScript, PostgreSQL + Prisma: QR signing and the gasless mint relay.
 - `frontend/` Next.js 14, Privy, viem, Tailwind.
-- `design.md` the club's own write-up of the design.
 - `SECURITY.md` trust model, keys and the review checklist.
 
 ## Quick start
