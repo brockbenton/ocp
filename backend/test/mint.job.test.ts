@@ -1,8 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
-vi.mock('../src/lib/queue', () => ({ MINT_QUEUE: 'mint', mintQueue: {} }));
 vi.mock('../src/lib/prisma', () => ({
-  default: { checkIn: { findUnique: vi.fn(), update: vi.fn(), updateMany: vi.fn() } },
+  default: { checkIn: { findUnique: vi.fn(), findMany: vi.fn(), update: vi.fn(), updateMany: vi.fn() } },
 }));
 vi.mock('../src/services/relay.service', () => ({
   mintOnChain: vi.fn(),
@@ -14,7 +13,7 @@ vi.mock('../src/services/onchain.service', () => ({ tokenBalanceOnChain: vi.fn()
 import prisma from '../src/lib/prisma';
 import { mintOnChain } from '../src/services/relay.service';
 import { tokenBalanceOnChain } from '../src/services/onchain.service';
-import { runMintJob, reconcileFailedMint, isBalanceLow } from '../src/jobs/mint.job';
+import { runMintJob, reconcileFailedMint, isBalanceLow, processPendingMints, backoffMs } from '../src/jobs/mint.job';
 
 const DATA = {
   checkInId: 'ci1',
@@ -81,5 +80,56 @@ describe('reconcileFailedMint', () => {
     expect(prisma.checkIn.updateMany).toHaveBeenCalledWith(
       expect.objectContaining({ data: { mintStatus: 'FAILED' } }),
     );
+  });
+});
+
+describe('processPendingMints (Postgres queue)', () => {
+  const ROW = {
+    id: 'ci1',
+    member: { walletAddress: '0x1111111111111111111111111111111111111111' },
+    session: { sessionIdOnchain: '3001' },
+  };
+
+  it('mints each pending check-in and clears its retry state', async () => {
+    vi.mocked(prisma.checkIn.findMany).mockResolvedValue([ROW] as never);
+    vi.mocked(prisma.checkIn.findUnique).mockResolvedValue({ mintStatus: 'PENDING' } as never);
+    vi.mocked(tokenBalanceOnChain).mockResolvedValue(0n);
+    vi.mocked(mintOnChain).mockResolvedValue('0xabc' as never);
+    const retries = new Map([['ci1', { attempts: 1, notBefore: 0 }]]);
+
+    expect(await processPendingMints(retries)).toBe(1);
+    expect(mintOnChain).toHaveBeenCalledTimes(1);
+    expect(retries.size).toBe(0);
+  });
+
+  it('keeps a failed mint pending until its backoff passes, then gives up after three tries', async () => {
+    vi.mocked(prisma.checkIn.findMany).mockResolvedValue([ROW] as never);
+    vi.mocked(prisma.checkIn.findUnique).mockResolvedValue({ mintStatus: 'PENDING' } as never);
+    vi.mocked(tokenBalanceOnChain).mockResolvedValue(0n);
+    vi.mocked(mintOnChain).mockRejectedValue(new Error('rpc down'));
+    const retries = new Map<string, { attempts: number; notBefore: number }>();
+
+    await processPendingMints(retries);
+    expect(retries.get('ci1')?.attempts).toBe(1);
+    expect(prisma.checkIn.updateMany).not.toHaveBeenCalled();
+
+    retries.set('ci1', { attempts: 2, notBefore: 0 });
+    await processPendingMints(retries);
+    expect(retries.has('ci1')).toBe(false);
+    expect(prisma.checkIn.updateMany).toHaveBeenCalledWith(
+      expect.objectContaining({ data: { mintStatus: 'FAILED' } }),
+    );
+  });
+
+  it('skips check-ins that are still waiting out a backoff', async () => {
+    vi.mocked(prisma.checkIn.findMany).mockResolvedValue([] as never);
+    await processPendingMints(new Map([['ci1', { attempts: 1, notBefore: Date.now() + 60_000 }]]));
+    expect(prisma.checkIn.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({ where: { mintStatus: 'PENDING', id: { notIn: ['ci1'] } } }),
+    );
+  });
+
+  it('backs off exponentially', () => {
+    expect([1, 2, 3].map(backoffMs)).toEqual([2000, 4000, 8000]);
   });
 });

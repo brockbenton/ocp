@@ -41,7 +41,6 @@ vi.mock('../src/services/onchain.service', () => ({
   },
   tokenBalanceOnChain: async () => 0n,
 }));
-vi.mock('../src/lib/queue', () => ({ MINT_QUEUE: 'mint', mintQueue: { add: async () => ({ id: 'test' }) } }));
 
 // The retired key is deliberately configured, as it might still be on a deploy.
 const LEGACY_KEY = '0xac0974bec39a17e36ba4a6b4d238ff944bacb478cbed5efcae784d7bf4f2ff80';

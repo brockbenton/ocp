@@ -9,7 +9,7 @@ The current attendance backend is not yet the DAO implementation. For Phase 5, f
 - **PostgreSQL** + **Prisma ORM** — all DB access through Prisma client
 - **Alchemy** — Base RPC endpoint, used through viem
 - **viem** — contract interaction, signing, encoding (server-side)
-- **BullMQ** + **Redis** — async job queue for transaction relay
+- **Postgres-backed mint queue** — PENDING `check_ins` rows are minted by a single polling worker (run one backend instance)
 - **zod** — request validation on all endpoints
 
 ## Project Structure
@@ -115,7 +115,6 @@ Every variable read by `src/`, `scripts/` or `prisma/seed.ts` must be listed her
 ```
 # Required at startup
 DATABASE_URL
-REDIS_URL
 ALCHEMY_API_KEY
 CONTRACT_ADDRESS
 RELAY_PRIVATE_KEY          # Wallet with RELAY_ROLE
