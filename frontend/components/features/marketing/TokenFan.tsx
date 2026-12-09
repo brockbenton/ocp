@@ -19,32 +19,33 @@ const CARDS: FanCard[] = [
 ];
 
 const SPREAD_DEG = 9;
-const STAGGER_MS = 70;
 
 // A flat hand of cards held at the bottom edge, like playing cards.
-// The cards fan out once on load and then rest.
+// Pointing at a card lifts it out of the hand. The outer wrapper stays put so the
+// hover target does not move while the card under the cursor lifts.
 export default function TokenFan() {
   const middle = (CARDS.length - 1) / 2;
   return (
     <div
       aria-hidden="true"
-      className="pointer-events-none relative mx-auto h-[360px] w-full max-w-[480px] md:h-[500px]"
+      className="pointer-events-none relative mx-auto h-[360px] w-full max-w-[480px] -translate-y-10 md:h-[500px] md:-translate-y-16"
     >
       <div className="absolute inset-x-0 bottom-0 flex justify-center">
         <div className="relative h-[300px] w-[200px] origin-bottom scale-[0.8] md:h-[340px] md:scale-100">
           {CARDS.map((card, index) => {
             const style = {
               '--fan-a': `${(index - middle) * SPREAD_DEG}deg`,
-              animationDelay: `${index * STAGGER_MS}ms`,
               zIndex: index,
             } as CSSProperties;
             return (
               <div
                 key={card.editionNumber}
-                className="absolute inset-x-0 top-0 origin-[50%_160%] animate-fan-out shadow-[0_8px_24px_rgb(0_0_0_/_0.4)] [transform:rotate(var(--fan-a))]"
+                className="group pointer-events-auto absolute inset-x-0 top-0 origin-[50%_160%] [transform:rotate(var(--fan-a))]"
                 style={style}
               >
-                <TokenCard {...card} />
+                <div className="shadow-[0_8px_24px_rgb(0_0_0_/_0.4)] transition-transform duration-200 ease-out motion-reduce:transition-none [@media(hover:hover)]:group-hover:-translate-y-6">
+                  <TokenCard {...card} />
+                </div>
               </div>
             );
           })}
