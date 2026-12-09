@@ -15,7 +15,6 @@ const OTHER_REGISTRY = '0x0000000000000000000000000000000000000002';
 const BASE_SEPOLIA = 84532;
 const SESSION_ID = '9001';
 
-const queued = vi.hoisted(() => [] as unknown[]);
 
 vi.mock('@privy-io/server-auth', () => ({
   PrivyClient: class {
@@ -27,15 +26,6 @@ vi.mock('@privy-io/server-auth', () => ({
         ],
       };
     }
-  },
-}));
-vi.mock('../src/lib/queue', () => ({
-  MINT_QUEUE: 'mint',
-  mintQueue: {
-    add: async (_name: string, data: unknown) => {
-      queued.push(data);
-      return { id: 'job' };
-    },
   },
 }));
 
@@ -75,6 +65,10 @@ async function qrFromDeployment(env: { CHAIN_ID?: string; CONTRACT_ADDRESS?: str
   return qr;
 }
 
+// Only this file's session: other test files share the database.
+const checkInCount = (mintStatus?: 'PENDING') =>
+  prisma.checkIn.count({ where: { session: { sessionIdOnchain: SESSION_ID }, mintStatus } });
+
 async function cleanUp() {
   await prisma.checkIn.deleteMany({ where: { session: { sessionIdOnchain: SESSION_ID } } });
   await prisma.session.deleteMany({ where: { sessionIdOnchain: SESSION_ID } });
@@ -99,7 +93,6 @@ beforeAll(async () => {
 });
 beforeEach(async () => {
   await cleanUp();
-  queued.length = 0;
 });
 afterAll(cleanUp);
 
@@ -116,7 +109,7 @@ describe('check-in signatures are bound to chain and registry', () => {
   it('accepts a signature made with the frontend definitions', async () => {
     const res = await checkIn({ qrPayload: await generateQR(SESSION_ID), ...(await sign()) });
     expect(res.status).toBe(202);
-    expect(queued).toHaveLength(1);
+    expect(await checkInCount('PENDING')).toBe(1);
   });
 
   it.each([
@@ -126,7 +119,7 @@ describe('check-in signatures are bound to chain and registry', () => {
     const res = await checkIn({ qrPayload: await qrFromDeployment(env), ...(await sign()) });
     expect(res.status).toBe(400);
     expect(res.body.error).toEqual({ code: 'INVALID_QR', message: 'Invalid QR signature' });
-    expect(queued).toEqual([]);
+    expect(await checkInCount()).toBe(0);
   });
 
   it.each([
@@ -141,7 +134,7 @@ describe('check-in signatures are bound to chain and registry', () => {
     const res = await checkIn({ qrPayload: await generateQR(SESSION_ID), ...(await sign(overrides)) });
     expect(res.status).toBe(400);
     expect(res.body.error.code).toBe('ADDRESS_MISMATCH');
-    expect(queued).toEqual([]);
+    expect(await checkInCount()).toBe(0);
   });
 
   it('rejects a plain-message signature of the old format', async () => {
