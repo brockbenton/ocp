@@ -7,7 +7,7 @@ import AdminPageHeader from '@/components/features/admin/AdminPageHeader';
 import { queryKeys } from '@/lib/api/queryKeys';
 import { listAdminRoles } from '@/lib/api/admin';
 import { requireIdentityToken, retryUnlessForbidden } from '@/lib/api/client';
-import { useEmbeddedAddress } from '@/hooks/useProfile';
+import { useMemberAddress } from '@/hooks/useProfile';
 
 function truncateWallet(addr: string): string {
   return addr.startsWith('0x') ? `${addr.slice(0, 6)}…${addr.slice(-4)}` : addr;
@@ -22,7 +22,7 @@ function formatDate(iso: string): string {
 }
 
 export default function AdminRolesPage() {
-  const myWallet = useEmbeddedAddress();
+  const myWallet = useMemberAddress();
 
   const { data: roles, isLoading, error } = useQuery({
     queryKey: queryKeys.adminRoles(),
