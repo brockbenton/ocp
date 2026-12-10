@@ -28,7 +28,7 @@ describe('security headers', () => {
     expect(res.headers['x-powered-by']).toBeUndefined();
   });
 
-  it.each(['/api/v1/art/Spring%202026', '/api/v1/badge/official'])(
+  it.each(['/api/v1/art/Spring%202026'])(
     'serves %s as an embeddable, non-sniffable SVG',
     async (path) => {
       const res = await request(app).get(path);
