@@ -1,5 +1,5 @@
 import { Router, Request, Response } from 'express';
-import { renderSemesterBadgeSvg, renderTierBadgeSvg } from '../services/art.service';
+import { renderSemesterBadgeSvg } from '../services/art.service';
 
 const router = Router();
 
@@ -11,13 +11,9 @@ function sendSvg(res: Response, svg: string): void {
   res.send(svg);
 }
 
-// Public, generated SVG assets: per-semester token badge and member-tier badge.
+// Public, generated SVG asset: the per-semester attendance token art.
 router.get('/art/:semester', (req: Request, res: Response): void => {
   sendSvg(res, renderSemesterBadgeSvg(req.params.semester));
-});
-
-router.get('/badge/:tier', (req: Request, res: Response): void => {
-  sendSvg(res, renderTierBadgeSvg(req.params.tier.toLowerCase()));
 });
 
 export default router;

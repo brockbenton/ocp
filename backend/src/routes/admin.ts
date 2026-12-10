@@ -88,41 +88,6 @@ router.get('/members', async (_req: Request, res: Response): Promise<void> => {
   res.json({ data: { members, totalSessions, currentSemester, recentSessions } });
 });
 
-// ── PATCH /api/v1/admin/members/:memberId/founding-member ─────────────────
-
-router.patch(
-  '/members/:memberId/founding-member',
-  async (req: Request, res: Response): Promise<void> => {
-    const { memberId } = req.params;
-    const { founding } = req.body as { founding: unknown };
-
-    if (typeof founding !== 'boolean') {
-      res.status(400).json({ error: { code: 'BAD_REQUEST', message: '`founding` must be a boolean' } });
-      return;
-    }
-
-    const member = await prisma.member.findUnique({ where: { id: memberId } });
-    if (!member) {
-      res.status(404).json({ error: { code: 'NOT_FOUND', message: 'Member not found' } });
-      return;
-    }
-
-    const updated = await prisma.member.update({
-      where: { id: memberId },
-      data: { foundingMember: founding },
-      select: { id: true, walletAddress: true, foundingMember: true },
-    });
-
-    logger.info({
-      msg: founding ? 'Founding member granted' : 'Founding member revoked',
-      memberId: updated.id,
-      walletAddress: updated.walletAddress,
-    });
-
-    res.json({ data: updated });
-  },
-);
-
 // ── GET /api/v1/admin/export/sessions/:sessionId ──────────────────────────
 
 router.get('/export/sessions/:sessionId', async (req: Request, res: Response): Promise<void> => {
@@ -164,8 +129,7 @@ router.get('/export/members', async (_req: Request, res: Response): Promise<void
       'tokens_earned',
       'all_time_pct',
       'semester_pct',
-      'status_tier',
-      'founding_member',
+      'standing',
       'last_seen',
     ]),
     ...members.map((m) =>
@@ -175,8 +139,7 @@ router.get('/export/members', async (_req: Request, res: Response): Promise<void
         m.tokensEarned,
         m.allTimeAttendancePct,
         m.currentSemesterAttendancePct,
-        m.statusTier,
-        m.foundingMember,
+        m.standingFormatted,
         m.lastSeen,
       ]),
     ),
@@ -187,29 +150,21 @@ router.get('/export/members', async (_req: Request, res: Response): Promise<void
   res.send(rows.join('\r\n'));
 });
 
-// ── GET /api/v1/admin/roles — officers, verified on-chain ─────────────────
+// ── GET /api/v1/admin/roles — officers, read from the registry ────────────
 // Read-only on purpose: role changes need governance approval (#82), so the API
 // has no route that grants or revokes a role.
 
-router.get('/roles', async (req: Request, res: Response): Promise<void> => {
-  let officers: Awaited<ReturnType<typeof listOfficers>>;
+router.get('/roles', async (_req: Request, res: Response): Promise<void> => {
+  let officers: string[];
   try {
-    officers = await listOfficers(req.user!.walletAddress);
+    officers = await listOfficers();
   } catch (err) {
-    logger.error({ msg: 'Officer reconciliation failed', err: (err as Error).message });
+    logger.error({ msg: 'Officer read failed', err: (err as Error).message });
     res.status(503).json({ error: { code: 'ROLE_CHECK_FAILED', message: 'Could not verify officer roles' } });
     return;
   }
 
-  res.json({
-    data: officers.map((r) => ({
-      id: r.id,
-      walletAddress: r.walletAddress,
-      grantedBy: r.grantedBy,
-      grantedAt: r.grantedAt.toISOString(),
-      revokedAt: null,
-    })),
-  });
+  res.json({ data: officers.map((walletAddress) => ({ walletAddress })) });
 });
 
 // ── POST /api/v1/admin/ipfs/publish ──────────────────────────────────────

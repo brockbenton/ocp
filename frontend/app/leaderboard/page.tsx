@@ -15,7 +15,7 @@ import LoadError from '@/components/shared/LoadError';
 import type { LeaderboardEntry } from '@/types';
 import { CLUB_NAME } from '@/lib/constants';
 
-const CLUB_SUBTITLE = `${CLUB_NAME} · ranked by tokens earned, then streak.`;
+const CLUB_SUBTITLE = `${CLUB_NAME} · ranked by Standing.`;
 const PODIUM_COUNT = 3;
 const WINNER_AVATAR_SIZE = 72;
 const PODIUM_AVATAR_SIZE = 60;
@@ -24,7 +24,7 @@ const ROW_AVATAR_SIZE = 32;
 const EMPTY_TEXT = 'No tokens minted yet. Check in at a meeting to get on the board.';
 
 const TABLE_COLS =
-  'grid min-w-[560px] grid-cols-[56px_1fr_120px_120px_100px] items-center gap-3';
+  'grid min-w-[480px] grid-cols-[56px_1fr_120px_120px] items-center gap-3';
 const HEADER_CELL = 'font-mono text-xs text-content-secondary';
 
 const MOBILE_PODIUM_AVATAR_SIZE = 44;
@@ -32,10 +32,6 @@ const MOBILE_WINNER_AVATAR_SIZE = 56;
 const MOBILE_ROW_AVATAR_SIZE = 28;
 
 const MOBILE_ROW_COLS = 'grid grid-cols-[24px_1fr_auto] items-center gap-2.5 px-3.5';
-
-function fmt(n: number): string {
-  return n.toLocaleString('en-US');
-}
 
 function PodiumCard({
   entry,
@@ -61,9 +57,9 @@ function PodiumCard({
           className="mx-auto mb-3"
         />
         <div className="mb-1 text-[17px] font-semibold leading-tight">{entry.handle}</div>
-        <div className="font-mono text-[11px] text-status-warn">{entry.streak} streak</div>
+        <div className="font-mono text-[11px] text-status-warn">{entry.tokens} attended</div>
         <MonoNum className="mt-3.5 block text-[26px] font-bold leading-none">
-          {fmt(entry.tokens)}
+          {entry.standing}
         </MonoNum>
       </div>
     );
@@ -76,10 +72,10 @@ function PodiumCard({
       <Avatar seed={entry.avatarSeed} size={PODIUM_AVATAR_SIZE} className="mx-auto mb-3" />
       <div className="mb-1 text-[15px] font-semibold leading-tight">{entry.handle}</div>
       <div className="font-mono text-[11px] text-content-secondary">
-        {entry.streak} streak
+        {entry.tokens} attended
       </div>
       <MonoNum className="mt-3.5 block text-[22px] font-bold leading-none">
-        {fmt(entry.tokens)}
+        {entry.standing}
       </MonoNum>
     </div>
   );
@@ -105,12 +101,9 @@ function TableRow({ entry }: { entry: LeaderboardEntry }) {
         </span>
       </div>
       <MonoNum className={cn('text-right text-[13px] font-semibold', txt)}>
-        {entry.streak}
+        {entry.tokens}
       </MonoNum>
-      <MonoNum className={cn('text-right text-[13px] font-semibold', txt)}>
-        {entry.attendancePct}%
-      </MonoNum>
-      <MonoNum className={cn('text-right text-[13px] font-bold', txt)}>{fmt(entry.tokens)}</MonoNum>
+      <MonoNum className={cn('text-right text-[13px] font-bold', txt)}>{entry.standing}</MonoNum>
     </div>
   );
 }
@@ -138,7 +131,7 @@ function MobilePodiumTile({ entry, winner }: { entry: LeaderboardEntry; winner: 
           className="mx-auto mb-1.5"
         />
         <div className="truncate text-[13px] font-semibold leading-none">{entry.handle}</div>
-        <MonoNum className="mt-1 block text-[14px] font-bold leading-none">{fmt(entry.tokens)}</MonoNum>
+        <MonoNum className="mt-1 block text-[14px] font-bold leading-none">{entry.standing}</MonoNum>
       </div>
     );
   }
@@ -150,7 +143,7 @@ function MobilePodiumTile({ entry, winner }: { entry: LeaderboardEntry; winner: 
         className="mx-auto mb-1.5"
       />
       <div className="truncate text-[12px] font-semibold leading-none">{entry.handle}</div>
-      <MonoNum className="mt-1 block text-[13px] font-bold leading-none">{fmt(entry.tokens)}</MonoNum>
+      <MonoNum className="mt-1 block text-[13px] font-bold leading-none">{entry.standing}</MonoNum>
       <div className="mt-[3px] font-mono text-[10px] font-bold text-content-secondary">
         {entry.rankLabel}
       </div>
@@ -173,7 +166,7 @@ function MobileRow({ entry, first }: { entry: LeaderboardEntry; first: boolean }
         <Avatar seed={entry.avatarSeed} size={MOBILE_ROW_AVATAR_SIZE} />
         <span className={cn('truncate text-[13px] font-semibold', txt)}>{entry.handle}</span>
       </div>
-      <MonoNum className={cn('text-[12px] font-bold', txt)}>{fmt(entry.tokens)}</MonoNum>
+      <MonoNum className={cn('text-[12px] font-bold', txt)}>{entry.standing}</MonoNum>
     </div>
   );
 }
@@ -258,9 +251,8 @@ export default function LeaderboardPage() {
                 <div className={cn(TABLE_COLS, 'bg-raised px-5 py-3')}>
                   <span className={HEADER_CELL}>Rank</span>
                   <span className={HEADER_CELL}>Member</span>
-                  <span className={cn(HEADER_CELL, 'text-right')}>Streak</span>
-                  <span className={cn(HEADER_CELL, 'text-right')}>Attendance</span>
-                  <span className={cn(HEADER_CELL, 'text-right')}>Tokens</span>
+                  <span className={cn(HEADER_CELL, 'text-right')}>Attended</span>
+                  <span className={cn(HEADER_CELL, 'text-right')}>Standing</span>
                 </div>
                 {rows.map((entry) => (
                   <TableRow key={entry.rank} entry={entry} />

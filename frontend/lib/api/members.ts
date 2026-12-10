@@ -1,4 +1,4 @@
-import { LeaderboardEntry, MemberStats, MemberVault, PersonalStats } from '@/types';
+import { LeaderboardEntry, MemberVault, PersonalStats } from '@/types';
 import { shortenAddress } from '@/lib/address';
 import { apiRequest, ApiRequestError } from './client';
 
@@ -24,23 +24,23 @@ export async function getPersonalStats(address: string): Promise<PersonalStats> 
   return apiRequest<PersonalStats>(`/members/${encodeURIComponent(address)}/stats`);
 }
 
-type PublicMember = Omit<MemberStats, 'id' | 'linkedAccount' | 'joinedAt'>;
+interface PublicMember {
+  rank: number;
+  walletAddress: string;
+  standingFormatted: string;
+  attendances: number;
+}
 
-// Ranks the public directory by confirmed tokens, then current streak. Members
-// with no confirmed tokens aren't ranked.
+// The server ranks by Standing. Equal Standing shares a rank.
 export async function getLeaderboard(viewerAddress?: string): Promise<LeaderboardEntry[]> {
   const { members } = await apiRequest<{ members: PublicMember[] }>('/members');
-  return members
-    .filter((member) => member.tokensEarned > 0)
-    .sort((a, b) => b.tokensEarned - a.tokensEarned || b.currentStreak - a.currentStreak)
-    .map((member, index) => ({
-      rank: index + 1,
-      rankLabel: `#${String(index + 1).padStart(2, '0')}`,
-      handle: shortenAddress(member.walletAddress),
-      avatarSeed: member.walletAddress,
-      streak: member.currentStreak,
-      tokens: member.tokensEarned,
-      attendancePct: member.allTimeAttendancePct,
-      isYou: member.walletAddress.toLowerCase() === viewerAddress?.toLowerCase(),
-    }));
+  return members.map((member) => ({
+    rank: member.rank,
+    rankLabel: `#${String(member.rank).padStart(2, '0')}`,
+    handle: shortenAddress(member.walletAddress),
+    avatarSeed: member.walletAddress,
+    standing: member.standingFormatted,
+    tokens: member.attendances,
+    isYou: member.walletAddress.toLowerCase() === viewerAddress?.toLowerCase(),
+  }));
 }

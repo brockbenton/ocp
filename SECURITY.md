@@ -138,6 +138,7 @@ Check each PR against the inventory below and flag:
 |---|---|---|
 | Zod validation on request bodies | ✅ | `validate()` middleware |
 | Uniform errors, no stack traces | ✅ | `{ error: { code, message } }` |
+| Officers listed from the chain only | ✅ | `GET /admin/roles` reads `ADMIN_ROLE` members from the registry. The old `admin_roles` table is dropped, so no stored row can name an officer |
 | Admin auth checks the chain and fails closed | ✅ | `adminMiddleware` reads the officer's smart-wallet `ADMIN_ROLE` on the registry on every request; an RPC failure is `503`, not access |
 | No role-change route | ✅ | `GET /api/v1/admin/roles` is read-only (#82) |
 | CORS | ✅ | Exact-match allowlist from `CORS_ORIGINS` (#80) |
