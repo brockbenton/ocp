@@ -84,6 +84,12 @@ verifyingContract: CONTRACT_ADDRESS}` (`src/lib/typedData.ts`, mirrored in
 Verify with `publicClient.verifyTypedData` (ERC-1271 / ERC-6492), never ecrecover: the signer is
 a smart wallet. An RPC failure is a `503`.
 
+## School email gating
+Only accounts with a Privy-verified `colorado.edu` email (or subdomain) can check in. `src/lib/email.ts`
+normalizes (lowercase, `+tag` removed), matches whole domain labels and hashes with HMAC
+(`EMAIL_HASH_SECRET`). `members.email_hash` is unique, so one inbox is one account. Never store or
+log the raw email, and never expose the hash.
+
 ## Session identity
 A session is identified by `(registryAddress, sessionIdOnchain)`. Look sessions up only with
 `sessionKey()` / `findSessionOr404()` from `src/lib/session.ts`, never by on-chain id alone.
@@ -123,6 +129,7 @@ RELAY_PRIVATE_KEY          # Wallet with RELAY_ROLE
 QR_SIGNER_PRIVATE_KEY      # Signs QR payloads only; must hold no role on the registry
 PRIVY_APP_ID
 PRIVY_APP_SECRET
+EMAIL_HASH_SECRET         # HMAC key for school-email hashes; never rotate after launch
 CORS_ORIGINS               # Comma-separated frontend origins allowed by CORS
 
 # Optional
