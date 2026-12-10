@@ -89,17 +89,6 @@ export async function listAdminMembers(token: string): Promise<MembersListRespon
   return apiRequest<MembersListResponse>('/admin/members', { token });
 }
 
-export async function toggleFoundingMember(
-  memberId: string,
-  founding: boolean,
-  token: string,
-): Promise<void> {
-  await apiRequest<{ id: string; walletAddress: string; foundingMember: boolean }>(
-    `/admin/members/${encodeURIComponent(memberId)}/founding-member`,
-    { method: 'PATCH', body: JSON.stringify({ founding }), token },
-  );
-}
-
 export async function listAdminRoles(token: string): Promise<AdminRole[]> {
   return apiRequest<AdminRole[]>('/admin/roles', { token });
 }

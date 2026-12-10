@@ -3,9 +3,9 @@
 export const dynamic = 'force-dynamic';
 
 import { usePrivy } from '@privy-io/react-auth';
-import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
+import { useQuery, useMutation } from '@tanstack/react-query';
 import AdminPageHeader from '@/components/features/admin/AdminPageHeader';
-import { listAdminMembers, toggleFoundingMember, downloadMembersCSV } from '@/lib/api/admin';
+import { listAdminMembers, downloadMembersCSV } from '@/lib/api/admin';
 import { queryKeys } from '@/lib/api/queryKeys';
 import { requireIdentityToken, retryUnlessForbidden } from '@/lib/api/client';
 import { ATTENDANCE_GOOD_PCT, ATTENDANCE_OK_PCT } from '@/lib/constants';
@@ -13,7 +13,6 @@ import { MemberStats } from '@/types';
 
 export default function AdminMembersPage() {
   const { authenticated } = usePrivy();
-  const queryClient = useQueryClient();
 
   const { data, isLoading, error } = useQuery({
     queryKey: queryKeys.adminMembers(),
@@ -30,14 +29,6 @@ export default function AdminMembersPage() {
       const token = await requireIdentityToken();
       await downloadMembersCSV(token);
     },
-  });
-
-  const { mutate: setFounding, isPending: togglingId } = useMutation({
-    mutationFn: async ({ memberId, founding }: { memberId: string; founding: boolean }) => {
-      const token = await requireIdentityToken();
-      await toggleFoundingMember(memberId, founding, token);
-    },
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: queryKeys.adminMembers() }),
   });
 
   return (
@@ -83,9 +74,8 @@ export default function AdminMembersPage() {
                   <th className="px-4 py-3 font-medium text-right">Tokens</th>
                   <th className="px-4 py-3 font-medium text-right">All&#8209;time</th>
                   <th className="px-4 py-3 font-medium text-right">Semester</th>
-                  <th className="px-4 py-3 font-medium">Status</th>
+                  <th className="px-4 py-3 font-medium text-right">Standing</th>
                   <th className="px-4 py-3 font-medium">Last Seen</th>
-                  <th className="px-4 py-3 font-medium">Founding</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-line bg-surface">
@@ -94,10 +84,6 @@ export default function AdminMembersPage() {
                     key={member.id}
                     member={member}
                     rank={i + 1}
-                    toggling={togglingId}
-                    onToggleFounding={(founding) =>
-                      setFounding({ memberId: member.id, founding })
-                    }
                   />
                 ))}
               </tbody>
@@ -114,11 +100,9 @@ export default function AdminMembersPage() {
 interface MemberRowProps {
   member: MemberStats;
   rank: number;
-  toggling: boolean;
-  onToggleFounding: (founding: boolean) => void;
 }
 
-function MemberRow({ member, rank, toggling, onToggleFounding }: MemberRowProps) {
+function MemberRow({ member, rank }: MemberRowProps) {
   return (
     <tr className="hover:bg-raised">
       <td className="px-4 py-3 text-content-muted tabular-nums">{rank}</td>
@@ -137,8 +121,8 @@ function MemberRow({ member, rank, toggling, onToggleFounding }: MemberRowProps)
       <td className="px-4 py-3 text-right">
         <AttendancePct pct={member.currentSemesterAttendancePct} />
       </td>
-      <td className="px-4 py-3">
-        <TierBadge tier={member.statusTier} foundingMember={member.foundingMember} />
+      <td className="px-4 py-3 text-right tabular-nums font-medium text-content">
+        {member.standingFormatted}
       </td>
       <td className="px-4 py-3 text-content-secondary whitespace-nowrap text-xs">
         {member.lastSeen ? (
@@ -146,20 +130,6 @@ function MemberRow({ member, rank, toggling, onToggleFounding }: MemberRowProps)
         ) : (
           <span className="text-content-muted">-</span>
         )}
-      </td>
-      <td className="px-4 py-3">
-        <button
-          onClick={() => onToggleFounding(!member.foundingMember)}
-          disabled={toggling}
-          title={member.foundingMember ? 'Revoke Founding Member' : 'Grant Founding Member'}
-          className={`text-xs font-medium px-2 py-0.5 rounded transition-colors disabled:opacity-50 ${
-            member.foundingMember
-              ? 'bg-status-warn-bg text-status-warn hover:bg-status-warn-bg'
-              : 'bg-raised text-content-secondary hover:bg-raised'
-          }`}
-        >
-          {member.foundingMember ? 'Founding' : 'Grant'}
-        </button>
       </td>
     </tr>
   );
@@ -177,33 +147,6 @@ function AttendancePct({ pct }: { pct: number }) {
         ? 'text-status-warn'
         : 'text-content-secondary';
   return <span className={`tabular-nums font-medium ${color}`}>{pct}%</span>;
-}
-
-interface TierBadgeProps {
-  tier: MemberStats['statusTier'];
-  foundingMember: boolean;
-}
-
-function TierBadge({ tier, foundingMember }: TierBadgeProps) {
-  if (foundingMember) {
-    return (
-      <span className="inline-flex items-center px-2 py-0.5 rounded text-xs font-medium bg-status-warn-bg text-status-warn">
-        Founding
-      </span>
-    );
-  }
-  if (tier === 'Official Member') {
-    return (
-      <span className="inline-flex items-center px-2 py-0.5 rounded text-xs font-medium bg-status-info-bg text-cyan">
-        Official
-      </span>
-    );
-  }
-  return (
-    <span className="inline-flex items-center px-2 py-0.5 rounded text-xs font-medium bg-raised text-content-secondary">
-      General
-    </span>
-  );
 }
 
 function formatRelativeDate(iso: string): string {

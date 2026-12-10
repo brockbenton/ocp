@@ -1,4 +1,12 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
+
+// Standing comes from the registry; here it is whatever the test says it is.
+const standings = vi.hoisted(() => new Map<string, bigint>());
+vi.mock('../src/services/standing.service', () => ({
+  standingsOf: async (addresses: string[]) =>
+    new Map(addresses.map((a) => [a.toLowerCase(), standings.get(a.toLowerCase()) ?? 0n] as const)),
+  formatStanding: (v: bigint) => (Number(v) / 1e18).toString(),
+}));
 import {
   buildMemberStats,
   buildPersonalStats,
@@ -29,15 +37,13 @@ describe('semesterFor', () => {
 });
 
 describe('buildPersonalStats', () => {
-  it('alice: perfect attendance, founding, full streak', async () => {
+  it('alice: perfect attendance and full streak', async () => {
     const s = await buildPersonalStats(ALICE, NOW);
     expect(s.found).toBe(true);
     expect(s.tokensEarned).toBe(16);
     expect(s.totalSessions).toBe(16);
     expect(s.allTimeAttendancePct).toBe(100);
     expect(s.currentSemesterAttendancePct).toBe(100);
-    expect(s.statusTier).toBe('Official Member');
-    expect(s.foundingMember).toBe(true);
     expect(s.currentStreak).toBe(16);
     expect(s.longestStreak).toBe(16);
   });
@@ -47,17 +53,15 @@ describe('buildPersonalStats', () => {
     expect(s.tokensEarned).toBe(1); // only the CONFIRMED 3011
     expect(s.currentStreak).toBe(0); // most recent session (3012) is still PENDING
     expect(s.meetingsLast30Days).toBe(1);
-    expect(s.statusTier).toBe('General Member');
   });
 
-  it('carol: general member, broken streak, longest run of 5', async () => {
+  it('carol: broken streak, longest run of 5', async () => {
     const s = await buildPersonalStats(CAROL, NOW);
-    expect(s.statusTier).toBe('General Member');
     expect(s.currentStreak).toBe(0);
     expect(s.longestStreak).toBe(5);
   });
 
-  it('alice: per-semester rollup and a founding-tier badge URL', async () => {
+  it('alice: per-semester rollup and no tier fields', async () => {
     const s = await buildPersonalStats(ALICE, NOW);
     expect(s.semesterBreakdown).toHaveLength(2); // Spring 2026 + Fall 2025, recent first
     expect(s.semesterBreakdown[0].semester).toBe('Spring 2026');
@@ -65,7 +69,9 @@ describe('buildPersonalStats', () => {
     expect(spring.attended).toBe(12);
     expect(spring.total).toBe(12);
     expect(spring.pct).toBe(100);
-    expect(s.badgeUrl).toContain('/api/v1/badge/founding');
+    expect(s).not.toHaveProperty('badgeUrl');
+    expect(s).not.toHaveProperty('statusTier');
+    expect(s).not.toHaveProperty('foundingMember');
   });
 
   it('unknown wallet: found=false but club totals still present', async () => {
@@ -105,6 +111,20 @@ describe('buildMemberStats', () => {
     const alice = members.find((m) => m.walletAddress === ALICE)!;
     expect(alice.tokensEarned).toBe(16);
     expect(members.every((m) => m.linkedAccount === null)).toBe(true);
+  });
+
+  it('ranks by registry Standing, not attendance, and lists Standing for every member', async () => {
+    standings.set(DAVE, 50n * 10n ** 18n);
+    standings.set(ALICE, 20n * 10n ** 18n);
+    try {
+      const { members } = await buildMemberStats(false);
+      expect(members.slice(0, 2).map((m) => m.walletAddress)).toEqual([DAVE, ALICE]);
+      expect(members[0]).toMatchObject({ standing: (50n * 10n ** 18n).toString(), standingFormatted: '50' });
+      expect(members[0]).not.toHaveProperty('statusTier');
+      expect(members[0]).not.toHaveProperty('foundingMember');
+    } finally {
+      standings.clear();
+    }
   });
 
   it('returns the real trailing-window sessions, oldest first', async () => {

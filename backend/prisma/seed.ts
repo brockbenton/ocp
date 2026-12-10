@@ -45,7 +45,6 @@ interface SeedMember {
   wallet: string;
   privyUserId: string;
   email: string;
-  founding: boolean;
   createdAt: string;
   fallIdx: number[]; // indices into FALL_SESSIONS
   springIdx: number[]; // indices into SPRING_SESSIONS
@@ -57,7 +56,6 @@ const MEMBERS: SeedMember[] = [
     wallet: '0x1111111111111111111111111111111111111111',
     privyUserId: 'did:privy:alice',
     email: 'alice@blockchainclub.edu',
-    founding: true,
     createdAt: '2025-09-01T00:00:00.000Z',
     fallIdx: [0, 1, 2, 3],
     springIdx: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11],
@@ -66,7 +64,6 @@ const MEMBERS: SeedMember[] = [
     wallet: '0x2222222222222222222222222222222222222222',
     privyUserId: 'did:privy:bob',
     email: 'bob@blockchainclub.edu',
-    founding: false,
     createdAt: '2025-09-05T00:00:00.000Z',
     fallIdx: [0, 1, 2, 3],
     springIdx: [1, 2, 3, 4, 6, 7, 8, 9, 10, 11], // misses 3001 and 3006
@@ -75,7 +72,6 @@ const MEMBERS: SeedMember[] = [
     wallet: '0x3333333333333333333333333333333333333333',
     privyUserId: 'did:privy:carol',
     email: 'carol@blockchainclub.edu',
-    founding: false,
     createdAt: '2026-01-15T00:00:00.000Z',
     fallIdx: [],
     springIdx: [0, 1, 2, 3, 4, 6], // tapered off; skipped Demo Day
@@ -84,7 +80,6 @@ const MEMBERS: SeedMember[] = [
     wallet: '0x4444444444444444444444444444444444444444',
     privyUserId: 'did:privy:dave',
     email: 'dave@blockchainclub.edu',
-    founding: false,
     createdAt: '2026-06-10T00:00:00.000Z',
     fallIdx: [],
     springIdx: [10, 11], // brand-new member, last two meetings
@@ -94,7 +89,6 @@ const MEMBERS: SeedMember[] = [
     wallet: '0x5555555555555555555555555555555555555555',
     privyUserId: 'did:privy:erin',
     email: 'erin@blockchainclub.edu',
-    founding: false,
     createdAt: '2025-09-08T00:00:00.000Z',
     fallIdx: [0, 1, 2, 3],
     springIdx: [0, 1, 2], // stopped attending after February
@@ -103,7 +97,6 @@ const MEMBERS: SeedMember[] = [
     wallet: '0x6666666666666666666666666666666666666666',
     privyUserId: 'did:privy:frank',
     email: 'frank@blockchainclub.edu',
-    founding: false,
     createdAt: '2026-05-01T00:00:00.000Z',
     fallIdx: [],
     springIdx: [8, 9, 10, 11], // consistent recent streak
@@ -115,7 +108,6 @@ async function main(): Promise<void> {
   await prisma.checkIn.deleteMany();
   await prisma.session.deleteMany();
   await prisma.member.deleteMany();
-  await prisma.adminRole.deleteMany();
 
   // Sessions
   const sessionByOnchainId = new Map<string, string>();
@@ -141,7 +133,6 @@ async function main(): Promise<void> {
       data: {
         walletAddress: m.wallet,
         privyUserId: m.privyUserId,
-        foundingMember: m.founding,
         createdAt: new Date(m.createdAt),
       },
     });
@@ -165,14 +156,6 @@ async function main(): Promise<void> {
       });
     }
   }
-
-  // Admin role for alice (so the admin endpoints are exercisable).
-  await prisma.adminRole.create({
-    data: {
-      walletAddress: '0x1111111111111111111111111111111111111111',
-      grantedBy: '0x1111111111111111111111111111111111111111',
-    },
-  });
 
   const [members, sessions, checkIns] = await Promise.all([
     prisma.member.count(),
