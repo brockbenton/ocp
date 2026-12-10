@@ -9,6 +9,7 @@ import {IAccessControl} from "@openzeppelin/contracts/access/IAccessControl.sol"
 import {GovernorSettings} from "@openzeppelin/contracts/governance/extensions/GovernorSettings.sol";
 
 import {ClubGovernor} from "../src/ClubGovernor.sol";
+import {IAttendanceRegistry} from "../src/interfaces/IAttendanceRegistry.sol";
 import {GovernanceBase} from "./helpers/GovernanceBase.sol";
 
 contract ClubGovernorTest is GovernanceBase {
@@ -41,7 +42,7 @@ contract ClubGovernorTest is GovernanceBase {
     function test_defaults() public view {
         assertEq(governor.votingDelay(), 1 hours);
         assertEq(governor.votingPeriod(), 3 days);
-        assertEq(governor.proposalThreshold(), 30e18);
+        assertEq(governor.proposalThreshold(), 25e18);
         assertEq(governor.quorumNumerator(), 10);
         assertEq(governor.MIN_QUORUM(), 100e18);
         assertEq(timelock.getMinDelay(), 1 days);
@@ -133,8 +134,53 @@ contract ClubGovernorTest is GovernanceBase {
         assertEq(uint8(_state(p.id)), uint8(IGovernor.ProposalState.Pending));
     }
 
+    function test_propose_threeAttendancesQualify() public {
+        address newcomer = makeAddr("newcomer");
+        for (uint256 i = 0; i < 3; ++i) {
+            _meeting(200 + i, _list(newcomer));
+        }
+        skip(1);
+        assertGe(registry.getPastVotes(newcomer, block.timestamp - 1), 25e18);
+        Proposal memory p = _setVotingPeriod(5 days);
+        _propose(p, newcomer);
+
+        // Two are not enough.
+        address twice = makeAddr("twice");
+        _meeting(210, _list(twice));
+        _meeting(211, _list(twice));
+        skip(1);
+        Proposal memory q = _setVotingPeriod(6 days);
+        vm.prank(twice);
+        vm.expectRevert();
+        governor.propose(q.targets, q.values, q.calldatas, q.description);
+    }
+
+    function test_void_governanceCanVoidASessionAndSnapshotsHold() public {
+        uint256 snapshot = block.timestamp - 1;
+        uint256 before_ = registry.getPastVotes(alice, snapshot);
+        uint256 supplyBefore = registry.getPastTotalSupply(snapshot);
+        assertGt(before_, 0);
+
+        Proposal memory p = _action(address(registry), abi.encodeCall(registry.voidSession, (4)), "void session 4");
+        _propose(p, alice);
+        _toVoting();
+        _vote(p.id, alice, FOR);
+        _vote(p.id, bob, FOR);
+        _vote(p.id, carol, FOR);
+        _endVoting();
+        _queue(p);
+        skip(timelock.getMinDelay());
+        uint256 standingBefore = registry.standingOf(alice);
+        _execute(p);
+
+        assertEq(uint8(registry.getSignOff(4).status), uint8(IAttendanceRegistry.Status.Voided));
+        assertLt(registry.standingOf(alice), standingBefore);
+        assertEq(registry.getPastVotes(alice, snapshot), before_);
+        assertEq(registry.getPastTotalSupply(snapshot), supplyBefore);
+    }
+
     function test_propose_thresholdUsesDecayedStanding() public {
-        // 40 Standing is above 30 now and below it after one half-life.
+        // 40 Standing is above 25 now and below it after one half-life.
         skip(HALF_LIFE);
         Proposal memory p = _setVotingPeriod(5 days);
         vm.prank(alice);
@@ -192,7 +238,8 @@ contract ClubGovernorTest is GovernanceBase {
         _vote(p.id, alice, FOR);
         (, uint256 forVotes,) = governor.proposalVotes(p.id);
         assertEq(forVotes, registry.getPastVotes(alice, governor.proposalSnapshot(p.id)));
-        assertApproxEqAbs(forVotes, 40e18, 0.1e18);
+        // Meetings are 12 hours apart, so the first has decayed a little.
+        assertApproxEqAbs(forVotes, 40e18, 0.5e18);
     }
 
     function test_vote_laterStandingDoesNotCount() public {

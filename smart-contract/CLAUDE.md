@@ -25,10 +25,16 @@ script/
   30–3650 days, default 180). `registry.standingOf(a)` and the `IVotes` reads all use it.
 - **Two-officer sign-off on the AT.** `closeSession(id)` (officer A) stops minting, Pending.
   `confirmSession(id)` (a different officer, or the Timelock) makes the session count from that
-  moment. `rejectSession(id)` (any officer or the Timelock) voids a Pending session. Pending never
+  moment. `rejectSession(id)` (any officer or the Timelock) rejects a Pending session. Pending never
   expires. Unconfirmed and rejected sessions count for nothing.
+- **One earning session per 12 hours (`SESSION_WINDOW`).** A session confirmed inside the window
+  after the last *counted* session is still `Confirmed` but counts for nothing (`SessionNotCounted`).
+  Empty sessions do not use the window; a void does not free it.
+- **`voidSession(id)` is Timelock only** (never officers). Forward-looking: a voided session counts
+  for timepoints `< voidedAt`, so past snapshots do not change. Status becomes `Voided`. Only a
+  counted session can be voided; one write, reads stay O(confirmed sessions).
 - **Stable snapshots without checkpoints.** A session's tokens cannot change after it closes and
-  it counts only from `confirmedAt`, so `getPastVotes` / `getPastTotalSupply(t)` recompute exactly.
+  it counts only from `confirmedAt` (and until `voidedAt`), so `getPastVotes` / `getPastTotalSupply(t)` recompute exactly.
   Total Standing equals the sum of every member's Standing, because attendees of a session decay
   identically. Reads walk confirmed sessions (about 10k gas each); see `Gas.t.sol`.
 - **Soulbound, no delegation.** `_update` reverts on transfer, `setApprovalForAll` reverts,
@@ -43,6 +49,7 @@ DEFAULT_ADMIN_ROLE  ClubTimelock only. Set in the constructor; cannot be granted
 ADMIN_ROLE          Officers (own wallets): createSession, closeSession, confirm/reject, metadata,
                     pause. At least 2, enforced in _revokeRole (covers renounce). Never the Timelock.
 RELAY_ROLE          Backend relay: mint / mintBatch only. Cannot create Standing.
+Timelock also alone: voidSession.
 ```
 Timelock: PROPOSER = Governor only; CANCELLER = Governor + guardian Safe; EXECUTOR = `address(0)`.
 The deployer is a temporary Timelock admin during `DeployClub` and renounces before it returns.
@@ -50,7 +57,7 @@ The deployer is a temporary Timelock admin during `DeployClub` and renounces bef
 ### Governance (`ClubGovernor`)
 - Clock: ERC-6372 timestamp mode; all durations in seconds.
 - Defaults: voting delay 1 h ∈ [1 h, 7 d] · voting period 3 d ∈ [3 d, 14 d] · Timelock delay
-  1 d ∈ [1 d, 7 d] · proposal threshold 30 ∈ [10, 1,000] · quorum 10% ∈ [5%, 30%].
+  1 d ∈ [1 d, 7 d] · proposal threshold 25 ∈ [10, 1,000] · quorum 10% ∈ [5%, 30%].
 - Quorum = `max(numerator × supply, min(100, supply / 2))` at the proposal snapshot.
 - Every setter governance can reach is bounded in an override. `updateTimelock` reverts.
 - Pause: any officer, 14 days, once per officer per 30 days; unpause needs two officers or the

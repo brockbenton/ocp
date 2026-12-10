@@ -38,7 +38,7 @@ Check each PR against the inventory below and flag:
 
 > 📝 **Core accepted risk:** whether someone was physically in the room is decided off-chain (QR + backend + officers). The contracts enforce per-session counts and two-officer confirmation; they cannot prove presence.
 
-> ⚠️ **Open (#113):** officers confirm the attendance that elects officers. Two colluding officers can confirm fabricated sessions repeatedly. There is no per-member earn limit and no Standing revoke, and decay does not stop this. Governance can remove officers, and the guardian can cancel proposals during bootstrap, but a captured vote could defeat both. Decide the mitigation before deploying.
+> ⚠️ **Mitigated, not closed (#113):** officers still confirm the attendance that elects officers. Two colluding officers can confirm fabricated sessions, but at most one session per 12 hours earns Standing (at most 300 attendees × 10 per window), and governance can void a confirmed session going forward (`voidSession`, Timelock only; officers cannot). Residual risk: colluding officers can still mint one session's worth of Standing every 12 hours, and a void takes a full proposal (about four days) and does not reach back into votes already cast. `.edu` gating with one account per email (#71) makes fabricated attendees need real school inboxes. A faculty-advisor co-signer was considered and not adopted.
 
 ## 2. Keys and roles
 
@@ -99,10 +99,12 @@ Check each PR against the inventory below and flag:
 | Soulbound | 🔧 | Transfers and approvals revert; `delegates(a) == a`; `delegate` / `delegateBySig` revert |
 | Two distinct officers per session | 🔧 | One closes, a different officer (or the Timelock) confirms. Pending sessions count for nothing and never expire. Any officer can reject while Pending |
 | Relay cannot create Standing | 🔧 | Minting an attendance token adds no voting power until the session is confirmed |
-| Fixed rule | 🔧 | 10 per confirmed attendance, halved every half-life (180 days, immutable, 30–3650 days) |
+| Fixed rule | 🔧 | 10 per counted attendance, halved every half-life (180 days, immutable, 30–3650 days) |
+| One earning session per 12 hours | 🔧 | A session confirmed less than 12 hours after the last counted one is still Confirmed but counts for nothing (`SessionNotCounted`). Empty and rejected sessions do not use the window, and a later void does not free it. Total Standing still equals the sum of member Standing |
 | Stable past values | 🔧 | A session's tokens cannot change after it closes and it counts only from its confirmation time, so past snapshots recompute exactly |
 | Bounded gas | 🔧 | Reads walk confirmed sessions (about 10k gas each); about 4M gas at 400 sessions. Check against paymaster gas caps |
-| No Standing revoke | 📝 | A confirmed session cannot be undone; a bad token means rejecting the whole session before confirmation (#113) |
+| Void is governance only | 🔧 | `voidSession(id)` is callable by the Timelock alone. A voided session counts for timepoints before `voidedAt` and not after, so `getPastVotes` / `getPastTotalSupply` snapshots and existing proposals do not change. Cost stays proportional to confirmed sessions; the void itself is one storage write |
+| Rejecting stays Pending-only | 📝 | An officer can still reject only a Pending session; once confirmed, only a passed proposal can void it (#113) |
 
 ## 6. Contracts
 
@@ -110,7 +112,7 @@ Check each PR against the inventory below and flag:
 |---|---|---|
 | Timelock is the only registry admin | 🔧 | `_grantRole` / `_revokeRole` overrides; the deploy script verifies the handoff |
 | Officer floor of 2 | 🔧 | Covers revoke and renounce; invariant-tested |
-| Bounded governance parameters | 🔧 | Voting delay 1 h–7 d · voting period 3–14 d · Timelock delay 1–7 d · quorum 5–30% · proposal threshold 10–1,000 |
+| Bounded governance parameters | 🔧 | Voting delay 1 h–7 d · voting period 3–14 d · Timelock delay 1–7 d · quorum 5–30% · proposal threshold 10–1,000 (default 25) |
 | Reachable quorum | 🔧 | `max(10% of supply, min(100, supply / 2))` at the proposal snapshot |
 | Governor's Timelock is fixed | 🔧 | `updateTimelock` reverts |
 | Pause blocks minting only | 🔧 | 14 days; each officer once per 30 days; unpause needs two officers or the Timelock |
@@ -160,7 +162,7 @@ Check each PR against the inventory below and flag:
 
 ## Open decisions
 
-- Break the officer-attests-attendance, attendance-elects-officers loop (#113).
+- The officer-attests-attendance, attendance-elects-officers loop is bounded by the 12-hour cap and `voidSession`, not removed (#113).
 - Document what happens after an election result, given the school's own rules (#114).
 - `.edu` gating and one account per email (#71).
 - Who funds officer wallets, and the paymaster's gas caps against the 4M-gas read at 400 sessions.

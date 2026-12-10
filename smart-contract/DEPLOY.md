@@ -46,7 +46,7 @@ The guardian must be a contract (a Safe) unless `ALLOW_EOA_GUARDIAN=true`, which
 ## Incident runbook
 
 - **Relay key leaked:** any officer calls `pauseMinting()` (14 days; each officer once per 30 days). Reject affected Pending sessions with `rejectSession`. Pass a proposal that revokes the old relay and grants a new one; the whole cycle is about four days, well inside one pause. Pause does not block confirming or rejecting sessions that are already Pending.
-- **A session was wrong:** while it is Pending any officer can `rejectSession`. Once it is confirmed it cannot be undone, so check the attendance list before confirming. See [#113](../../../issues/113).
+- **A session was wrong:** while it is Pending any officer can `rejectSession`. Once it is confirmed only governance can undo it: pass a proposal calling `voidSession(id)` on the registry (Timelock only). It stops counting from the execution time; earlier votes and snapshots are untouched. A session confirmed within 12 hours of the last counted one counts for nothing on its own. See [#113](../../../issues/113).
 - **Officer lost or compromised:** a proposal grants the replacement, then revokes the old officer.
 - **Sponsored voting down:** members can vote directly by paying gas themselves (`castVote`).
 - **Limits:** two colluding officers can confirm fabricated sessions and can unpause each other. See `SECURITY.md`.
