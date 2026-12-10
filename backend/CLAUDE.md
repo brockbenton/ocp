@@ -90,6 +90,10 @@ normalizes (lowercase, `+tag` removed), matches whole domain labels and hashes w
 (`EMAIL_HASH_SECRET`). `members.email_hash` is unique, so one inbox is one account. Never store or
 log the raw email, and never expose the hash.
 
+## Standing
+Standing is read from the registry (`services/standing.service.ts`), never computed or stored in the
+database. The public `GET /members` is the leaderboard, ranked by it. A failed read is a `503`.
+
 ## Session identity
 A session is identified by `(registryAddress, sessionIdOnchain)`. Look sessions up only with
 `sessionKey()` / `findSessionOr404()` from `src/lib/session.ts`, never by on-chain id alone.
