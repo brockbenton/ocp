@@ -126,7 +126,7 @@ describe('processPendingMints (Postgres queue)', () => {
     vi.mocked(prisma.checkIn.findMany).mockResolvedValue([] as never);
     await processPendingMints(new Map([['ci1', { attempts: 1, notBefore: Date.now() + 60_000 }]]));
     expect(prisma.checkIn.findMany).toHaveBeenCalledWith(
-      expect.objectContaining({ where: { mintStatus: 'PENDING', id: { notIn: ['ci1'] } } }),
+      expect.objectContaining({ where: expect.objectContaining({ mintStatus: 'PENDING', id: { notIn: ['ci1'] } }) }),
     );
   });
 
@@ -175,5 +175,17 @@ describe('registry reverts', () => {
     await processPendingMints(retries);
     expect(retries.get('ci1')).toMatchObject({ attempts: 0 });
     expect(prisma.checkIn.updateMany).not.toHaveBeenCalled();
+  });
+});
+
+describe('legacy registry rows', () => {
+  it('are never picked up for minting on the current registry', async () => {
+    vi.mocked(prisma.checkIn.findMany).mockResolvedValue([] as never);
+    await processPendingMints(new Map());
+    expect(prisma.checkIn.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: expect.objectContaining({ session: { registryAddress: '0x0000000000000000000000000000000000000001' } }),
+      }),
+    );
   });
 });

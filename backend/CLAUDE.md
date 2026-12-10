@@ -97,6 +97,8 @@ database. The public `GET /members` is the leaderboard, ranked by it. A failed r
 ## Session identity
 A session is identified by `(registryAddress, sessionIdOnchain)`. Look sessions up only with
 `sessionKey()` / `findSessionOr404()` from `src/lib/session.ts`, never by on-chain id alone.
+Rows from an earlier registry are read-only history: attendance stats, the mint worker and IPFS metadata
+filter to `currentRegistry()`; the vault and session list include them tagged `legacy`.
 
 ## Transaction Relay
 - Relay wallet address holds `RELAY_ROLE` on the contract
