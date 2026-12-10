@@ -271,7 +271,16 @@ function VaultTile({ token, onSelect }: VaultTileProps) {
         color={colorNameForTopic(token.name)}
         onClick={() => onSelect(token)}
       />
-      {token.mintStatus !== 'CONFIRMED' && <MintStatusBadge status={token.mintStatus} />}
+      {token.legacy ? (
+        <span
+          className="absolute right-2 top-2 rounded bg-raised px-1.5 py-0.5 font-mono text-[10px] text-content-secondary"
+          title="From the earlier attendance contract. It carries no Standing."
+        >
+          Legacy
+        </span>
+      ) : (
+        token.mintStatus !== 'CONFIRMED' && <MintStatusBadge status={token.mintStatus} />
+      )}
     </div>
   );
 }

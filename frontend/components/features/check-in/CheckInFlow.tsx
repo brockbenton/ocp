@@ -60,7 +60,7 @@ function findMintedToken(
   sessionId: string | undefined,
 ): VaultToken | undefined {
   if (!tokens || !sessionId) return undefined;
-  return tokens.find((t) => t.sessionIdOnchain === sessionId);
+  return tokens.find((t) => !t.legacy && t.sessionIdOnchain === sessionId);
 }
 
 function formatTokenDate(iso: string): string {
