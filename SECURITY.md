@@ -129,6 +129,7 @@ Check each PR against the inventory below and flag:
 | Session state read from the chain | ✅ | The registry decides whether a session exists and is `Open`; the backend mirrors it into Postgres and never creates or signs off sessions. A mint the registry rejects (`SessionNotOpen`, `SessionFull` ...) is marked `FAILED` at once, a paused registry leaves the check-in queued |
 | Postgres-backed mint queue | ✅ | A `PENDING` row in `check_ins` is the queue entry; one worker mints the oldest first, 3 attempts with backoff, then reconciles against the chain. Run one backend instance |
 | Sponsored voting | 🟡 | CDP Paymaster via Privy smart wallets. Members can always vote by paying gas themselves |
+| Standing reads | ✅ | `standingOf` over `eth_call`, cached 30 s per address, at most 8 in parallel. A failed read is `503`, never shown as zero or ranked. Each read walks every confirmed session (§5), so check the RPC's `eth_call` gas cap before the club has hundreds of sessions |
 | Relay key rotation | 🔧 | Pause, then a governance proposal rotates `RELAY_ROLE` (see `smart-contract/DEPLOY.md`) |
 
 ## 8. Backend API

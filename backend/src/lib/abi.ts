@@ -73,6 +73,13 @@ export const ATTENDANCE_ABI = [
     outputs: [{ name: '', type: 'bool' }],
     stateMutability: 'view',
   },
+  {
+    type: 'function',
+    name: 'standingOf',
+    inputs: [{ name: 'account', type: 'address' }],
+    outputs: [{ name: '', type: 'uint256' }],
+    stateMutability: 'view',
+  },
   { type: 'error', name: 'SessionDoesNotExist', inputs: [] },
   { type: 'error', name: 'SessionNotOpen', inputs: [] },
   { type: 'error', name: 'SessionFull', inputs: [] },
