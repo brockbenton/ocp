@@ -26,14 +26,13 @@ import prisma from '../src/lib/prisma';
 const app = createApp();
 
 const external = { type: 'wallet', chainType: 'ethereum', walletClientType: 'metamask', address: EXTERNAL };
-const embedded = (address: string, hdWalletIndex = 0) => ({
-  type: 'wallet',
-  chainType: 'ethereum',
-  walletClientType: 'privy',
-  connectorType: 'embedded',
+// The embedded EOA only owns the smart wallet; it is never the identity.
+const ownerKey = { type: 'wallet', chainType: 'ethereum', walletClientType: 'privy', connectorType: 'embedded', address: '0xdddddddddddddddddddddddddddddddddddddddd', hdWalletIndex: 0 };
+const embedded = (address: string) => ({
+  type: 'smart_wallet',
+  smartWalletType: 'coinbase_smart_wallet',
   // Privy returns checksummed addresses.
   address: `0x${address.slice(2).toUpperCase()}`,
-  hdWalletIndex,
 });
 
 /** A user whose first linked wallet (Privy's `user.wallet`) is an external one. */
@@ -46,15 +45,15 @@ const save = (bio: string) =>
   request(app).patch('/api/v1/members/me').set('Authorization', 'Bearer test').send({ bio });
 
 const cleanUp = () =>
-  prisma.member.deleteMany({ where: { walletAddress: { in: [EMBEDDED, SECOND_EMBEDDED, EXTERNAL] } } });
+  prisma.member.deleteMany({ where: { walletAddress: { in: [EMBEDDED, SECOND_EMBEDDED, EXTERNAL, ownerKey.address] } } });
 
 beforeEach(async () => {
   await cleanUp();
-  signIn([external, embedded(EMBEDDED)]);
+  signIn([external, ownerKey, embedded(EMBEDDED)]);
 });
 afterAll(cleanUp);
 
-describe('identity is the embedded wallet', () => {
+describe('identity is the smart wallet', () => {
   it('ignores a linked external wallet, even when Privy lists it first', async () => {
     const res = await me();
     expect(res.status).toBe(200);
@@ -66,8 +65,8 @@ describe('identity is the embedded wallet', () => {
     });
   });
 
-  it('uses the primary embedded wallet, then stays pinned to the stored one', async () => {
-    signIn([embedded(SECOND_EMBEDDED, 1), embedded(EMBEDDED, 0)]);
+  it('uses the first smart wallet, then stays pinned to the stored one', async () => {
+    signIn([embedded(EMBEDDED), embedded(SECOND_EMBEDDED)]);
     expect((await me()).body.data.walletAddress).toBe(EMBEDDED);
 
     await prisma.member.create({ data: { walletAddress: SECOND_EMBEDDED, privyUserId: USER_ID } });
@@ -89,8 +88,8 @@ describe('identity is the embedded wallet', () => {
     });
   });
 
-  it('rejects an account with only external wallets', async () => {
-    signIn([external]);
+  it('rejects an account with only external or embedded owner wallets', async () => {
+    signIn([external, ownerKey]);
     const res = await me();
     expect(res.status).toBe(403);
     expect(res.body.error.code).toBe('NO_WALLET');
