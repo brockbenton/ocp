@@ -31,7 +31,8 @@ model Session {
   name             String
   date             DateTime
   semester         String
-  createdBy        String    @map("created_by")
+  /// Null for sessions mirrored from the registry; set only on legacy rows.
+  createdBy        String?   @map("created_by")
   txHash           String?   @map("tx_hash")
   closeTxHash      String?   @map("close_tx_hash")
   onchainStatus    TxStatus  @default(PENDING) @map("onchain_status")

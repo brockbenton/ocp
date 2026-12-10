@@ -1,11 +1,11 @@
 import { getAddress } from 'viem';
 import { publicClient } from '../lib/contract';
-import { ATTENDANCE_ABI } from '../lib/abi';
+import { ATTENDANCE_ABI, SESSION_STATUS } from '../lib/abi';
 import { ADMIN_ROLE } from '../lib/roles';
 
 const contractAddress = process.env.CONTRACT_ADDRESS as `0x${string}`;
 
-/** On-chain source of truth for admin authorization (AccessControl.hasRole). */
+/** On-chain source of truth for officer authorization (AccessControl.hasRole). */
 export async function hasAdminRoleOnChain(wallet: string): Promise<boolean> {
   return publicClient.readContract({
     address: contractAddress,
@@ -28,13 +28,30 @@ export async function tokenBalanceOnChain(
   }) as Promise<bigint>;
 }
 
-/** True only for a session that exists on the registry and has been closed. */
-export async function isSessionClosedOnChain(sessionIdOnchain: string): Promise<boolean> {
-  const session = await publicClient.readContract({
-    address: contractAddress,
-    abi: ATTENDANCE_ABI,
-    functionName: 'getSession',
-    args: [BigInt(sessionIdOnchain)],
-  });
-  return session.date !== 0n && !session.active;
+export interface OnchainSession {
+  date: Date;
+  name: string;
+  semester: string;
+  maxAttendees: number;
+  minted: number;
+  /** True only while the registry accepts mints for this session. */
+  open: boolean;
+}
+
+/** A session as the registry holds it, or null when it does not exist. */
+export async function readSessionOnChain(sessionIdOnchain: string): Promise<OnchainSession | null> {
+  const id = BigInt(sessionIdOnchain);
+  const [session, signOff] = await Promise.all([
+    publicClient.readContract({ address: contractAddress, abi: ATTENDANCE_ABI, functionName: 'getSession', args: [id] }),
+    publicClient.readContract({ address: contractAddress, abi: ATTENDANCE_ABI, functionName: 'getSignOff', args: [id] }),
+  ]);
+  if (session.date === 0n) return null;
+  return {
+    date: new Date(Number(session.date) * 1000),
+    name: session.name,
+    semester: session.semester,
+    maxAttendees: session.maxAttendees,
+    minted: session.minted,
+    open: signOff.status === SESSION_STATUS.Open,
+  };
 }
