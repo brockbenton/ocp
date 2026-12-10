@@ -27,6 +27,8 @@ interface MemberProfile {
   avatarColor: number | null;
   bio: string | null;
   notifyEmail: boolean;
+  /** True once the account is tied to a verified school email and can earn. */
+  verified: boolean;
 }
 
 type ProfileRow = {
@@ -34,6 +36,7 @@ type ProfileRow = {
   avatarColor: number | null;
   bio: string | null;
   notifyEmail: boolean;
+  emailHash: string | null;
 } | null;
 
 function toProfile(walletAddress: string, member: ProfileRow): MemberProfile {
@@ -43,6 +46,7 @@ function toProfile(walletAddress: string, member: ProfileRow): MemberProfile {
     avatarColor: member?.avatarColor ?? null,
     bio: member?.bio ?? null,
     notifyEmail: member?.notifyEmail ?? false,
+    verified: Boolean(member?.emailHash),
   };
 }
 

@@ -12,6 +12,9 @@ model Member {
   walletAddress  String   @unique @map("wallet_address")
   privyUserId    String?  @unique @map("privy_user_id")
   foundingMember Boolean  @default(false) @map("founding_member")
+  /// HMAC of the verified school inbox. Unique: one account per inbox. Kept if the email is unlinked.
+  emailHash      String?  @unique @map("email_hash")
+  verifiedAt     DateTime? @map("verified_at")
   username       String?  @unique
   avatarColor    Int?     @map("avatar_color")
   bio            String?

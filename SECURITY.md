@@ -74,7 +74,10 @@ Check each PR against the inventory below and flag:
 | Identity pinned to the smart wallet | ✅ | The Coinbase Smart Wallet address, pinned per account on first sign-in. The embedded owner key and linked external wallets are never identities (#74) |
 | Never enable Privy delegated actions / session signers | 🟡 | Hard rule, otherwise the backend could sign votes for members (#70) |
 | Readable signing prompts | 🟡 | Typed EIP-712 with human-readable fields; Privy confirmation UI stays on (#70) |
-| Sybil resistance | ⚠️ | Nothing stops one person holding several accounts. `.edu` email gating with one account per email is next (#71) |
+| Only verified school accounts earn | ✅ | Check-in needs a Privy-verified `colorado.edu` email (exact domain or a subdomain; lookalikes such as `colorado.edu.evil.com` fail). Anyone can browse. Enforced in the backend only; no email data goes on-chain (#71) |
+| One account per inbox | ✅ | The normalized email (lowercase, `+tag` removed) is hashed with HMAC-SHA256 keyed by `EMAIL_HASH_SECRET`; `members.email_hash` is unique and an account stays pinned to the hash it claimed. A second account on the same inbox gets `409`. This proves control of an inbox, not that someone is one person: it is not full Sybil resistance |
+| Email hash secret | ✅ | `EMAIL_HASH_SECRET` lives only in backend env. If it leaks, hashes can be tested against guessed student emails. If it changes, every hash stops matching, so never rotate it after launch |
+| Graduates and lost inboxes | 📝 | Not handled: losing the school inbox means losing the account. Standing decays anyway (#71) |
 
 ## 4. Check-in anti-cheat
 
@@ -145,6 +148,7 @@ Check each PR against the inventory below and flag:
 | Feature | Status | Details |
 |---|---|---|
 | No PII on public endpoints | ✅ | Public `GET /members` strips email and linked accounts; PII only behind the admin gate |
+| Raw emails are not stored | ✅ | The backend keeps only the keyed hash. Privy holds the address; it is read per request and never put in the database or on a public endpoint |
 | Wallet address as public identity | ✅ | Vault and stats are public by address and carry no PII |
 | Secrets only in env vars | ✅ | Never committed; `.env.example` holds placeholders |
 
