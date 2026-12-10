@@ -15,7 +15,8 @@ import {DecayMath} from "./libraries/DecayMath.sol";
 ///         those decayed values and is read straight from the ATs, so there is no second token,
 ///         no checkpoint and no credit step.
 /// @dev Standing is the voting power (`IVotes`). Past values are stable because a session's
-///      tokens cannot change after it closes, and it counts only from its confirmation time.
+///      tokens cannot change after it closes, and it counts only from its confirmation time
+///      until it is voided (if ever). At most one session counts per `SESSION_WINDOW`.
 ///      `DEFAULT_ADMIN_ROLE` is the Timelock alone and cannot move. `ADMIN_ROLE` (officers, at
 ///      least two) and `RELAY_ROLE` change only through governance. Tokens are minted without
 ///      the receiver hook, so a contract recipient cannot revert a batch.
@@ -32,22 +33,29 @@ contract AttendanceRegistry is IAttendanceRegistry, ERC1155, AccessControlEnumer
     uint256 public constant MAX_HALF_LIFE = 3650 days;
     uint64 public constant PAUSE_DURATION = 14 days;
     uint256 public constant PAUSE_COOLDOWN = 30 days;
+    /// @notice At most one session earns Standing per window, club-wide.
+    uint256 public constant SESSION_WINDOW = 12 hours;
 
     address public immutable TIMELOCK;
     /// @notice Seconds for Standing to halve. Fixed at deployment so history never changes.
     uint256 public immutable HALF_LIFE;
 
-    /// @dev Confirmed sessions with at least one attendee, in confirmation order.
+    /// @dev Counted sessions (confirmed, outside the window, at least one attendee), in
+    ///      confirmation order. `voidedAt == 0` means never voided.
     struct Confirmation {
         uint256 sessionId;
         uint48 at;
         uint16 count;
+        uint48 voidedAt;
     }
 
     string private s_baseCid;
     mapping(uint256 sessionId => Session) private s_sessions;
     mapping(uint256 sessionId => SignOff) private s_signOffs;
     Confirmation[] private s_confirmations;
+    /// @dev Index into `s_confirmations` plus one; 0 means the session is not counted.
+    mapping(uint256 sessionId => uint256) private s_confirmationSlot;
+    uint48 private s_lastCountedAt;
     uint64 private s_pausedUntil;
     address private s_unpauseApprover;
     mapping(address officer => uint256) private s_lastPauseAt;
@@ -155,7 +163,9 @@ contract AttendanceRegistry is IAttendanceRegistry, ERC1155, AccessControlEnumer
     }
 
     /// @notice Step 2: a different officer (or the Timelock) approves the session. Every token
-    ///         in it counts toward Standing from now on.
+    ///         in it counts toward Standing from now on, unless another session already counted
+    ///         within the last `SESSION_WINDOW`. Then it is still Confirmed but counts for
+    ///         nothing, and `SessionNotCounted` is emitted. Empty sessions never use the window.
     function confirmSession(uint256 id) external onlyOfficerOrTimelock {
         SignOff storage signOff = s_signOffs[id];
         if (signOff.status != Status.Pending) revert NotPending();
@@ -166,8 +176,37 @@ contract AttendanceRegistry is IAttendanceRegistry, ERC1155, AccessControlEnumer
         uint16 count = signOff.count;
         signOff.confirmedAt = confirmedAt;
         signOff.status = Status.Confirmed;
-        if (count != 0) s_confirmations.push(Confirmation({sessionId: id, at: confirmedAt, count: count}));
         emit SessionConfirmed(id, msg.sender, confirmedAt, count);
+        if (count == 0) return;
+        uint48 last = s_lastCountedAt;
+        if (last != 0 && block.timestamp < uint256(last) + SESSION_WINDOW) {
+            // Safe: 12 hours added to a 48-bit timestamp still fits in 48 bits.
+            // forge-lint: disable-next-line(unsafe-typecast)
+            emit SessionNotCounted(id, last + uint48(SESSION_WINDOW));
+            return;
+        }
+        // `SessionConfirmed` (emitted above) records when the window restarts.
+        // forge-lint: disable-next-line(missing-events-arithmetic)
+        s_lastCountedAt = confirmedAt;
+        s_confirmations.push(Confirmation({sessionId: id, at: confirmedAt, count: count, voidedAt: 0}));
+        s_confirmationSlot[id] = s_confirmations.length;
+    }
+
+    /// @notice Governance only (the Timelock). Stops a counted session from counting from now
+    ///         on. Votes at earlier timepoints still include it, so snapshots never change.
+    ///         The window it used stays used.
+    function voidSession(uint256 id) external {
+        if (msg.sender != TIMELOCK) revert NotTimelock(msg.sender);
+        SignOff storage signOff = s_signOffs[id];
+        if (signOff.status != Status.Confirmed) revert NotConfirmed();
+        uint256 slot = s_confirmationSlot[id];
+        if (slot == 0) revert NothingToVoid();
+        // Safe: timestamps fit in 48 bits.
+        // forge-lint: disable-next-line(unsafe-typecast)
+        uint48 voidedAt = uint48(block.timestamp);
+        signOff.status = Status.Voided;
+        s_confirmations[slot - 1].voidedAt = voidedAt;
+        emit SessionVoided(id, msg.sender, voidedAt);
     }
 
     /// @notice Voids a Pending session for good: it never counts. Tokens remain.
@@ -306,6 +345,12 @@ contract AttendanceRegistry is IAttendanceRegistry, ERC1155, AccessControlEnumer
         return s_pausedUntil;
     }
 
+    /// @notice Earliest time another session can earn Standing (0 if one can now).
+    function nextCountedSessionAt() external view returns (uint256) {
+        uint256 last = s_lastCountedAt;
+        return last == 0 ? 0 : last + SESSION_WINDOW;
+    }
+
     /// @notice Earliest time `officer` may pause again (0 if they never have).
     function nextPauseAt(address officer) public view returns (uint256) {
         uint256 last = s_lastPauseAt[officer];
@@ -366,6 +411,7 @@ contract AttendanceRegistry is IAttendanceRegistry, ERC1155, AccessControlEnumer
         for (uint256 i = 0; i < length; ++i) {
             Confirmation memory c = s_confirmations[i];
             if (c.at > timepoint) break;
+            if (c.voidedAt != 0 && timepoint >= c.voidedAt) continue;
             if (balanceOf(account, c.sessionId) == 0) continue;
             total += _decayed(timepoint - c.at);
         }
@@ -378,6 +424,7 @@ contract AttendanceRegistry is IAttendanceRegistry, ERC1155, AccessControlEnumer
         for (uint256 i = 0; i < length; ++i) {
             Confirmation memory c = s_confirmations[i];
             if (c.at > timepoint) break;
+            if (c.voidedAt != 0 && timepoint >= c.voidedAt) continue;
             total += uint256(c.count) * _decayed(timepoint - c.at);
         }
     }

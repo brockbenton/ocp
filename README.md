@@ -8,7 +8,7 @@ A DAO for a university club. Showing up earns **Standing**, Standing is voting p
 2. Members scan it and sign in with email, Google or a passkey. A wallet is created for them and the club pays gas, so nobody needs crypto.
 3. Each member receives a soulbound **attendance token** for that meeting.
 4. One officer closes the meeting and a **different officer confirms it**. Only confirmed meetings count.
-5. **Standing** = 10 for every confirmed attendance, halving every 180 days. Attend weekly and you settle near 376. Attend monthly and you settle near 92. Stop coming and it fades, but your attendance history is permanent.
+5. **Standing** = 10 for every confirmed attendance, halving every 180 days. Attend weekly and you settle near 376. Attend monthly and you settle near 92. Stop coming and it fades, but your attendance history is permanent. At most one session per 12 hours earns Standing club-wide; a second one confirmed inside that window still records attendance but is worth nothing. Governance can void a confirmed session going forward. You need 25 Standing to propose, which is three recent attendances.
 6. Members vote with their Standing. A decision takes about four days: 1 hour to read a proposal, 3 days to vote, 1 day before it executes.
 
 Standing is meant to decide event and trip priority, who is eligible to run for officer, and budget votes. Today the chain enforces votes and officer changes. The rest is club policy.
