@@ -1,8 +1,9 @@
 'use client';
 
 import { PrivyProvider } from '@privy-io/react-auth';
+import { SmartWalletsProvider } from '@privy-io/react-auth/smart-wallets';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { CHAIN } from '@/lib/constants';
+import { CHAIN, STANDING_ELIGIBILITY_NOTE } from '@/lib/constants';
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -31,6 +32,7 @@ export default function AppProviders({ children }: AppProvidersProps) {
           appearance: {
             theme: 'dark',
             accentColor: '#22D974',
+            loginMessage: STANDING_ELIGIBILITY_NOTE,
           },
           embeddedWallets: {
             ethereum: {
@@ -40,7 +42,10 @@ export default function AppProviders({ children }: AppProvidersProps) {
           loginMethods: ['email', 'google', 'passkey'],
         }}
       >
-        {children}
+        {/* Members act through a Coinbase smart wallet whose gas the club's paymaster
+            sponsors (set in the Privy dashboard), so nobody needs ETH. Delegated
+            actions and session signers stay off: the app can never sign for a member. */}
+        <SmartWalletsProvider>{children}</SmartWalletsProvider>
       </PrivyProvider>
     </QueryClientProvider>
   );

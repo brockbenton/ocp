@@ -37,6 +37,10 @@ export const DOC_SECTIONS: { id: string; title: string; body?: string }[] = [
   },
 ];
 
+// Shown wherever someone signs in (issue #71): attendance tokens are open to every
+// email, but only colorado.edu addresses earn Standing.
+export const STANDING_ELIGIBILITY_NOTE = 'Only colorado.edu emails earn Standing.';
+
 // External links surfaced across the marketing surface.
 export const GITHUB_URL = 'https://github.com/brockbenton/ocp';
 // Base Sepolia block explorer (chain 84532). Append `/address/<addr>` or `/tx/<hash>`.

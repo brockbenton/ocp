@@ -1,18 +1,12 @@
-import type { User, WalletWithMetadata } from '@privy-io/react-auth';
+import type { User } from '@privy-io/react-auth';
 
 /**
- * The user's primary Privy embedded wallet, lowercase: the same rule the backend
- * uses to identify a member. Linked external wallets are never identities.
+ * The member's identity: their Privy smart wallet, lowercase. It owns their
+ * attendance tokens and Standing, and signs check-ins and votes. The embedded
+ * wallet under it is only its signer, and linked external wallets are never identities.
  */
-export function embeddedAddressOf(user: User | null | undefined): string | undefined {
+export function smartWalletAddressOf(user: User | null | undefined): string | undefined {
   return user?.linkedAccounts
-    .filter(
-      (account): account is WalletWithMetadata =>
-        account.type === 'wallet' &&
-        account.walletClientType === 'privy' &&
-        account.chainType === 'ethereum' &&
-        !account.imported,
-    )
-    .sort((a, b) => (a.walletIndex ?? 0) - (b.walletIndex ?? 0))[0]
+    .find((account) => account.type === 'smart_wallet')
     ?.address.toLowerCase();
 }

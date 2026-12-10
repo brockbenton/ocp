@@ -4,7 +4,7 @@ export const dynamic = 'force-dynamic';
 
 import { useEffect } from 'react';
 import { usePrivy } from '@privy-io/react-auth';
-import { useEmbeddedAddress } from '@/hooks/useProfile';
+import { useMemberAddress } from '@/hooks/useProfile';
 import { useRouter } from 'next/navigation';
 import { useQuery } from '@tanstack/react-query';
 import Link from 'next/link';
@@ -23,7 +23,7 @@ export default function StatsPage() {
     if (ready && !authenticated) router.replace('/');
   }, [ready, authenticated, router]);
 
-  const address = useEmbeddedAddress();
+  const address = useMemberAddress();
 
   const { data, isLoading, error, refetch } = useQuery({
     queryKey: queryKeys.memberStats(address ?? ''),

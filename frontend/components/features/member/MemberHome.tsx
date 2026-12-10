@@ -13,7 +13,7 @@ import { cn } from '@/lib/cn';
 import { colorNameForTopic } from '@/lib/tokenArt';
 import { getLeaderboard, getMemberVault, getPersonalStats } from '@/lib/api/members';
 import { queryKeys } from '@/lib/api/queryKeys';
-import { useEmbeddedAddress } from '@/hooks/useProfile';
+import { useMemberAddress } from '@/hooks/useProfile';
 import type { LeaderboardEntry, MemberVault, PersonalStats, VaultToken } from '@/types';
 import { CLUB_NAME } from '@/lib/constants';
 
@@ -69,7 +69,7 @@ function formatTokenDate(iso: string): string {
 }
 
 export default function MemberHome() {
-  const address = useEmbeddedAddress();
+  const address = useMemberAddress();
 
   const vaultQuery = useQuery({
     queryKey: queryKeys.memberVault(address ?? ''),
@@ -135,7 +135,7 @@ interface PopulatedHomeProps {
 }
 
 function PopulatedHome({ vault, stats, dataLoading }: PopulatedHomeProps) {
-  const address = useEmbeddedAddress();
+  const address = useMemberAddress();
   const { data: board, isLoading } = useQuery({
     queryKey: queryKeys.leaderboard(address),
     queryFn: () => getLeaderboard(address),
