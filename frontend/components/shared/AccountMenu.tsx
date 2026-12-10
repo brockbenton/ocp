@@ -5,7 +5,7 @@ import { useEffect, useRef, useState } from 'react';
 import { usePrivy } from '@privy-io/react-auth';
 import Link from 'next/link';
 import { useAdminMe } from '@/hooks/useAdminMe';
-import { useProfile, useEmbeddedAddress } from '@/hooks/useProfile';
+import { useProfile, useMemberAddress } from '@/hooks/useProfile';
 import { shortenAddress } from '@/lib/address';
 import { Avatar, Button, CopyChip } from '@/components/ui';
 import type { IconProps } from '@/components/ui/icons';
@@ -54,7 +54,7 @@ export default function AccountMenu() {
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
 
-  const address = useEmbeddedAddress();
+  const address = useMemberAddress();
   const { data: profile } = useProfile();
 
   useEffect(() => {

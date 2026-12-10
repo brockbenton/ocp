@@ -2,7 +2,7 @@
 
 import { useState } from 'react';
 import { Avatar, Button, Input } from '@/components/ui';
-import { useUpdateProfile, useEmbeddedAddress } from '@/hooks/useProfile';
+import { useUpdateProfile, useMemberAddress } from '@/hooks/useProfile';
 import { shortenAddress } from '@/lib/address';
 import { AVATAR_COLOR_COUNT, avatarColorByIndex } from '@/lib/tokenArt';
 import { ApiRequestError } from '@/lib/api/client';
@@ -28,7 +28,7 @@ const CONTINUE_PENDING_LABEL = 'Setting up…';
 const FALLBACK_NAME = 'Member';
 
 export default function Onboarding() {
-  const address = useEmbeddedAddress();
+  const address = useMemberAddress();
   const updateProfile = useUpdateProfile();
 
   const [username, setUsername] = useState('');

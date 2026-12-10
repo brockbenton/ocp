@@ -1,7 +1,8 @@
 'use client';
 
 import { useState, useCallback } from 'react';
-import { useSignTypedData, getIdentityToken } from '@privy-io/react-auth';
+import { getIdentityToken } from '@privy-io/react-auth';
+import { useSmartWallets } from '@privy-io/react-auth/smart-wallets';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import dynamic from 'next/dynamic';
 import Link from 'next/link';
@@ -9,7 +10,7 @@ import { submitCheckIn } from '@/lib/api/check-in';
 import { getMemberVault } from '@/lib/api/members';
 import { queryKeys } from '@/lib/api/queryKeys';
 import { ApiRequestError } from '@/lib/api/client';
-import { useEmbeddedAddress } from '@/hooks/useProfile';
+import { useMemberAddress } from '@/hooks/useProfile';
 import { CheckInResponse, VaultToken } from '@/types';
 import { QrIcon, CheckIcon, ClockIcon, CloseIcon, type IconProps } from '@/components/ui/icons';
 import { TOKEN_COLORS, colorNameForTopic, inkOn } from '@/lib/tokenArt';
@@ -33,7 +34,7 @@ const PRIVY_CAPTION = 'Secured by Privy · gas-free mint';
 const OPEN_SCANNER_LABEL = 'Open scanner';
 
 const SIGNING_TITLE = 'Waiting for signature…';
-const SIGNING_SUB = 'Approve the request in the Privy popup.';
+const SIGNING_SUB = 'Approve the request in the popup. It costs no gas.';
 const SUBMITTING_TITLE = 'Minting your token…';
 const SUBMITTING_SUB = 'Queuing your attendance token onchain.';
 
@@ -105,7 +106,7 @@ interface CheckInFlowProps {
 }
 
 export default function CheckInFlow({ onRestart }: CheckInFlowProps) {
-  const { signTypedData } = useSignTypedData();
+  const { client: smartWallet } = useSmartWallets();
 
   const [step, setStep] = useState<CheckInStep>('scan');
   const [scannerOpen, setScannerOpen] = useState(false);
@@ -116,7 +117,7 @@ export default function CheckInFlow({ onRestart }: CheckInFlowProps) {
   // The check-in row exists the moment the API returns, so the vault is the
   // source for what was actually minted — name, date and meeting number.
   // It re-polls while the mint is still PENDING so the chip flips on confirm.
-  const address = useEmbeddedAddress();
+  const address = useMemberAddress();
   const { data: vault } = useQuery({
     queryKey: queryKeys.memberVault(address ?? ''),
     queryFn: () => getMemberVault(address!),
@@ -131,8 +132,12 @@ export default function CheckInFlow({ onRestart }: CheckInFlowProps) {
   const { mutate: processCheckIn } = useMutation({
     mutationFn: async (qrPayload: string) => {
       // 1. The member's identity is their embedded wallet
-      if (!address) {
-        throw new Error('No wallet linked to your account. Please sign out and sign in again.');
+      if (!address || !smartWallet) {
+        throw new Error('Your wallet is still being set up. Wait a moment and scan again.');
+      }
+      // The signature must come from the wallet the check-in names.
+      if (smartWallet.account.address.toLowerCase() !== address) {
+        throw new Error('Wallet mismatch. Please sign out and sign in again.');
       }
 
       // 2. Get the identity token for backend auth
@@ -159,10 +164,18 @@ export default function CheckInFlow({ onRestart }: CheckInFlowProps) {
       setStep('signing');
       const signedAt = Date.now();
 
-      const { signature } = await signTypedData(
-        checkInTypedData(CHAIN.id, CONTRACT_ADDRESS, { sessionId, member: address, signedAt }),
+      // A smart wallet signature; for a wallet not deployed yet it is ERC-6492
+      // wrapped, and the backend verifies it on-chain.
+      const signature = await smartWallet.signTypedData(
         {
-          address,
+          account: smartWallet.account,
+          ...checkInTypedData(CHAIN.id, CONTRACT_ADDRESS, {
+            sessionId: BigInt(sessionId),
+            member: smartWallet.account.address,
+            signedAt: BigInt(signedAt),
+          }),
+        },
+        {
           uiOptions: {
             title: 'Confirm Check-In',
             description: `Sign to confirm attendance for session ${sessionId}`,
@@ -175,7 +188,7 @@ export default function CheckInFlow({ onRestart }: CheckInFlowProps) {
       setStep('submitting');
       return submitCheckIn({
         qrPayload,
-        memberSignature: signature as `0x${string}`,
+        memberSignature: signature,
         signedAt,
         token,
       });
