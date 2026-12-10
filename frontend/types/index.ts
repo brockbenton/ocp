@@ -2,6 +2,9 @@
 export interface Session {
   id: string;
   sessionId: string;
+  /** Registry the session belongs to; sessions of an earlier registry are `legacy` history. */
+  registryAddress: string;
+  legacy: boolean;
   name: string;
   date: string;
   semester: string;
@@ -62,6 +65,9 @@ export interface MembersListResponse {
 export interface VaultToken {
   tokenId: string;
   sessionIdOnchain: string;
+  registryAddress: string;
+  /** Minted on an earlier registry: read-only history that carries no Standing. */
+  legacy: boolean;
   name: string;
   date: string;
   semester: string;

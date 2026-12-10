@@ -3,6 +3,7 @@ import path from 'path';
 import prisma from '../lib/prisma';
 import logger from '../lib/logger';
 import { APP_NAME } from '../lib/brand';
+import { currentRegistry } from '../lib/session';
 
 /**
  * Metadata / IPFS pipeline. Per resolved Open Question #2, token art is one
@@ -170,7 +171,8 @@ export interface PublishResult {
  */
 export async function publishSemesterMetadata(): Promise<PublishResult> {
   const sessions = await prisma.session.findMany({
-    where: { onchainStatus: 'CONFIRMED' },
+    // Metadata is for the current registry; legacy sessions belong to another contract.
+    where: { onchainStatus: 'CONFIRMED', registryAddress: currentRegistry() },
     select: { sessionIdOnchain: true, name: true, date: true, semester: true },
     orderBy: { date: 'asc' },
   });

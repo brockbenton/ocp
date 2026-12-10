@@ -3,6 +3,7 @@ import { mintOnChain, getRelayBalanceWei, relayAddress } from '../services/relay
 import { tokenBalanceOnChain } from '../services/onchain.service';
 import prisma from '../lib/prisma';
 import logger from '../lib/logger';
+import { currentRegistry } from '../lib/session';
 
 export interface MintJobData {
   checkInId: string;
@@ -116,7 +117,8 @@ export async function processPendingMints(retries: Map<string, Retry>): Promise<
   const now = Date.now();
   const waiting = [...retries].filter(([, retry]) => retry.notBefore > now).map(([id]) => id);
   const pending = await prisma.checkIn.findMany({
-    where: { mintStatus: 'PENDING', id: { notIn: waiting } },
+    // Legacy-registry rows are read-only history: never mint them on the current registry.
+    where: { mintStatus: 'PENDING', id: { notIn: waiting }, session: { registryAddress: currentRegistry() } },
     orderBy: { checkedInAt: 'asc' },
     take: BATCH_SIZE,
     select: {
