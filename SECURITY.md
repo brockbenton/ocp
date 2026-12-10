@@ -42,12 +42,12 @@ Check each PR against the inventory below and flag:
 
 ## 2. Keys and roles
 
-### Live today (legacy contract)
+### Backend keys (new registry; the legacy contract is no longer used)
 
 | Key (backend env) | On-chain role | Used for | If leaked |
 |---|---|---|---|
 | `RELAY_PRIVATE_KEY` | `RELAY_ROLE` | `mint` from the check-in queue | Mint attendance tokens into any open session ⚠️ |
-| `ADMIN_SIGNER_PRIVATE_KEY` | `ADMIN_ROLE` | `createSession` / `closeSession` and signing QR payloads | Create sessions and forge QR codes; with the relay key, fabricate attendance ⚠️ |
+| `QR_SIGNER_PRIVATE_KEY` | none | Signing QR payloads only | Forge QR codes (check-ins still need a member signature, an open session and the relay). Cannot create sessions or touch the registry |
 
 - ✅ Keys live only in backend env vars, never in the frontend.
 - ✅ The backend does not read `DEFAULT_ADMIN_PRIVATE_KEY` and has no role-change route (#82, #55).
@@ -60,7 +60,7 @@ Check each PR against the inventory below and flag:
 | Timelock | `DEFAULT_ADMIN_ROLE` on the registry | 🔧 Cannot be revoked, renounced or granted to anyone else |
 | Officers (min 2) | `ADMIN_ROLE` | 🔧 Send their own transactions from their own wallets; floor of 2 enforced on revoke and renounce |
 | Relay | `RELAY_ROLE` | 🔧 Mints attendance tokens only. Cannot create Standing: a token counts only after two officers confirm its session |
-| QR signer | none | 🟡 New key per environment, signs QR payloads only |
+| QR signer | none | ✅ `QR_SIGNER_PRIVATE_KEY`, new key per environment; the backend never signs a registry transaction with it |
 | Guardian Safe | Timelock `CANCELLER` only | 🔧 Veto during bootstrap; anyone can expire it after 120 days |
 | Deployer | temporary Timelock admin | 🔧 Renounces before `DeployClub` returns; the script reverts unless it holds no role |
 
@@ -70,8 +70,8 @@ Check each PR against the inventory below and flag:
 |---|---|---|
 | Email / Google / passkey login with an embedded wallet | ✅ | Privy |
 | Server-side token verification | ✅ | `authMiddleware` verifies the Privy token on every authed request |
-| Requests without a wallet rejected | ✅ | `403 NO_WALLET` |
-| Identity pinned to the embedded wallet | ✅ | Linked external wallets are never identities (#74) |
+| Requests without a smart wallet rejected | ✅ | `403 NO_WALLET` |
+| Identity pinned to the smart wallet | ✅ | The Coinbase Smart Wallet address, pinned per account on first sign-in. The embedded owner key and linked external wallets are never identities (#74) |
 | Never enable Privy delegated actions / session signers | 🟡 | Hard rule, otherwise the backend could sign votes for members (#70) |
 | Readable signing prompts | 🟡 | Typed EIP-712 with human-readable fields; Privy confirmation UI stays on (#70) |
 | Sybil resistance | ⚠️ | Nothing stops one person holding several accounts. `.edu` email gating with one account per email is next (#71) |
@@ -82,7 +82,7 @@ Check each PR against the inventory below and flag:
 |---|---|---|
 | Signed QR payload | ✅ | EIP-712 `CheckInQR{sessionId, issuedAt, expiresAt, nonce}`, verified server-side |
 | QR expiry | ✅ | 5 minutes (`QR_TTL_MS`, which can only shorten it); the projector page refreshes before expiry |
-| Member signature bound to their wallet | ✅ | EIP-712 `CheckIn{sessionId, member, signedAt}`; the recovered address must equal the authenticated embedded wallet |
+| Member signature bound to their wallet | ✅ | EIP-712 `CheckIn{sessionId, member, signedAt}`, checked with `publicClient.verifyTypedData` against the authenticated smart-wallet address (ERC-1271, and ERC-6492 so an undeployed wallet works). If the chain cannot be reached the check-in fails with `503`, never open |
 | Stale-signature window | ✅ | At most 60 s old and 10 s in the future |
 | One check-in per member per session | ✅ | DB unique constraint and the contract's `AlreadyCheckedIn` |
 | Bound to chain and contract | ✅ | Domain `{name: "OCP Check-In", version: "1", chainId, verifyingContract: registry}`; no replay across chains or registries (#56) |
@@ -122,7 +122,8 @@ Check each PR against the inventory below and flag:
 
 | Feature | Status | Details |
 |---|---|---|
-| Gasless check-in | ✅ | The backend wallet pays mint gas |
+| Gasless check-in | ✅ | The backend wallet pays mint gas. Tokens can be minted to a smart wallet that is not deployed yet |
+| Session state read from the chain | ✅ | The registry decides whether a session exists and is `Open`; the backend mirrors it into Postgres and never creates or signs off sessions. A mint the registry rejects (`SessionNotOpen`, `SessionFull` ...) is marked `FAILED` at once, a paused registry leaves the check-in queued |
 | Postgres-backed mint queue | ✅ | A `PENDING` row in `check_ins` is the queue entry; one worker mints the oldest first, 3 attempts with backoff, then reconciles against the chain. Run one backend instance |
 | Sponsored voting | 🟡 | CDP Paymaster via Privy smart wallets. Members can always vote by paying gas themselves |
 | Relay key rotation | 🔧 | Pause, then a governance proposal rotates `RELAY_ROLE` (see `smart-contract/DEPLOY.md`) |
@@ -133,7 +134,7 @@ Check each PR against the inventory below and flag:
 |---|---|---|
 | Zod validation on request bodies | ✅ | `validate()` middleware |
 | Uniform errors, no stack traces | ✅ | `{ error: { code, message } }` |
-| Admin auth checks the chain and fails closed | ✅ | `adminMiddleware` reads on-chain `ADMIN_ROLE` on every request; an RPC failure is `503`, not access |
+| Admin auth checks the chain and fails closed | ✅ | `adminMiddleware` reads the officer's smart-wallet `ADMIN_ROLE` on the registry on every request; an RPC failure is `503`, not access |
 | No role-change route | ✅ | `GET /api/v1/admin/roles` is read-only (#82) |
 | CORS | ✅ | Exact-match allowlist from `CORS_ORIGINS` (#80) |
 | Security headers | ✅ | `helmet`; only the public SVG art routes are cross-origin embeddable (#81) |

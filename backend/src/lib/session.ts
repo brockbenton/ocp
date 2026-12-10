@@ -1,10 +1,8 @@
 import { Response } from 'express';
+import { readSessionOnChain, type OnchainSession } from '../services/onchain.service';
 import type { Session } from '@prisma/client';
 import prisma from './prisma';
 import logger from './logger';
-
-/** Sessions with a close in flight (on-chain ids); check-ins are refused until it settles. */
-export const closingSessions = new Set<string>();
 
 // August is the first month of the fall semester; everything before it is spring.
 const FALL_START_MONTH = 7;
@@ -41,6 +39,30 @@ export async function adoptUnscopedSessions(): Promise<number> {
   });
   if (count > 0) logger.info({ msg: 'Scoped existing sessions to the registry', count, registry: currentRegistry() });
   return count;
+}
+
+/**
+ * Reads a session from the registry and mirrors it into the database, which holds the
+ * check-ins that point at it. Officers create sessions on-chain; the backend never does.
+ * Returns null when the registry has no such session.
+ */
+export async function mirrorSession(
+  sessionIdOnchain: string,
+): Promise<{ session: Session; onchain: OnchainSession } | null> {
+  const onchain = await readSessionOnChain(sessionIdOnchain);
+  if (!onchain) return null;
+  const fields = { name: onchain.name, date: onchain.date, semester: onchain.semester };
+  const session = await prisma.session.upsert({
+    where: sessionKey(sessionIdOnchain),
+    update: fields,
+    create: {
+      ...fields,
+      registryAddress: currentRegistry(),
+      sessionIdOnchain,
+      onchainStatus: 'CONFIRMED',
+    },
+  });
+  return { session, onchain };
 }
 
 /** Loads a session by on-chain id, sending the 404 response when it does not exist. */

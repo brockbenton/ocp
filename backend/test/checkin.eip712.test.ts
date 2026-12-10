@@ -3,6 +3,7 @@ import path from 'node:path';
 import { describe, it, expect, vi, beforeAll, beforeEach, afterAll } from 'vitest';
 import request from 'supertest';
 import { privateKeyToAccount } from 'viem/accounts';
+import { verifyTypedData } from 'viem';
 // What the browser signs: accepting these signatures proves both sides agree.
 import * as browser from '../../frontend/lib/typedData';
 import * as server from '../src/lib/typedData';
@@ -10,6 +11,7 @@ import * as server from '../src/lib/typedData';
 // Anvil account #3.
 const member = privateKeyToAccount('0x7c852118294e51e653712a81e05800f419141751be58f605c371e15141b007a6');
 const MEMBER = member.address.toLowerCase();
+const MEMBER_CHECKSUM = member.address;
 const REGISTRY = '0x0000000000000000000000000000000000000001';
 const OTHER_REGISTRY = '0x0000000000000000000000000000000000000002';
 const BASE_SEPOLIA = 84532;
@@ -22,19 +24,43 @@ vi.mock('@privy-io/server-auth', () => ({
       return {
         id: 'did:privy:eip712',
         linkedAccounts: [
-          { type: 'wallet', walletClientType: 'privy', address: '0x90F79bf6EB2c4f870365E785982E1f101E93b906' },
+          { type: 'smart_wallet', smartWalletType: 'coinbase_smart_wallet', address: '0x90F79bf6EB2c4f870365E785982E1f101E93b906' },
         ],
       };
     }
   },
 }));
 
+// The chain: the registry's view of the session and the verifier. Standalone viem verifies
+// plain ECDSA only, standing in for the RPC-backed ERC-1271 / ERC-6492 path.
+const registry = vi.hoisted(() => ({
+  open: true as boolean,
+  exists: true as boolean,
+  rpcDown: false as boolean,
+}));
+vi.mock('../src/services/onchain.service', () => ({
+  hasAdminRoleOnChain: async () => false,
+  tokenBalanceOnChain: async () => 0n,
+  readSessionOnChain: async () =>
+    registry.exists
+      ? { date: new Date('2026-11-20T18:00:00Z'), name: 'Binding', semester: 'Fall 2026', maxAttendees: 100, minted: 0, open: registry.open }
+      : null,
+}));
+
 import { createApp } from '../src/app';
+import { publicClient } from '../src/lib/contract';
 import { generateQR } from '../src/services/qr.service';
 import { adoptUnscopedSessions, sessionKey } from '../src/lib/session';
 import prisma from '../src/lib/prisma';
 
 const app = createApp();
+
+const verifyCalls: { address: string }[] = [];
+vi.spyOn(publicClient, 'verifyTypedData').mockImplementation(async (params) => {
+  verifyCalls.push({ address: params.address });
+  if (registry.rpcDown) throw new Error('RPC unavailable');
+  return verifyTypedData(params as Parameters<typeof verifyTypedData>[0]);
+});
 
 async function sign(
   overrides: { chainId?: number; registry?: `0x${string}`; sessionId?: string; signer?: typeof member } = {},
@@ -92,6 +118,10 @@ beforeAll(async () => {
   await cleanUp();
 });
 beforeEach(async () => {
+  registry.open = true;
+  registry.exists = true;
+  registry.rpcDown = false;
+  verifyCalls.length = 0;
   await cleanUp();
 });
 afterAll(cleanUp);
@@ -100,10 +130,6 @@ describe('check-in signatures are bound to chain and registry', () => {
   it('uses the same definitions in the browser and on the server', () => {
     expect(browser.CHECK_IN_TYPES).toEqual(server.CHECK_IN_TYPES);
     expect(browser.checkInDomain(1, REGISTRY)).toEqual(server.checkInDomain(1, REGISTRY));
-  });
-
-  beforeEach(async () => {
-    await newSession(REGISTRY);
   });
 
   it('accepts a signature made with the frontend definitions', async () => {
@@ -133,8 +159,35 @@ describe('check-in signatures are bound to chain and registry', () => {
   ])('rejects a member signature for %s', async (_label, overrides) => {
     const res = await checkIn({ qrPayload: await generateQR(SESSION_ID), ...(await sign(overrides)) });
     expect(res.status).toBe(400);
-    expect(res.body.error.code).toBe('ADDRESS_MISMATCH');
+    expect(res.body.error.code).toBe('INVALID_SIGNATURE');
     expect(await checkInCount()).toBe(0);
+  });
+
+  it('verifies against the smart-wallet identity through the chain', async () => {
+    await checkIn({ qrPayload: await generateQR(SESSION_ID), ...(await sign()) });
+    expect(verifyCalls).toEqual([{ address: MEMBER_CHECKSUM }]);
+  });
+
+  it('fails closed with 503 when the signature cannot be verified', async () => {
+    registry.rpcDown = true;
+    const res = await checkIn({ qrPayload: await generateQR(SESSION_ID), ...(await sign()) });
+    expect(res.status).toBe(503);
+    expect(res.body.error.code).toBe('CHAIN_UNAVAILABLE');
+    expect(await checkInCount()).toBe(0);
+  });
+
+  it('rejects a session the registry no longer accepts mints for', async () => {
+    registry.open = false;
+    const res = await checkIn({ qrPayload: await generateQR(SESSION_ID), ...(await sign()) });
+    expect(res.status).toBe(409);
+    expect(res.body.error.code).toBe('SESSION_NOT_OPEN');
+    expect(await checkInCount()).toBe(0);
+  });
+
+  it('rejects a session that does not exist on the registry', async () => {
+    registry.exists = false;
+    const res = await checkIn({ qrPayload: await generateQR(SESSION_ID), ...(await sign()) });
+    expect(res.status).toBe(404);
   });
 
   it('rejects a plain-message signature of the old format', async () => {
@@ -155,10 +208,13 @@ describe('check-in signatures are bound to chain and registry', () => {
 });
 
 describe('sessions are scoped to a registry', () => {
-  it('does not find a session that belongs to another registry', async () => {
-    await newSession(OTHER_REGISTRY);
+  it('mirrors the registry session without touching another registry\'s row', async () => {
+    const other = await newSession(OTHER_REGISTRY);
     const res = await checkIn({ qrPayload: await generateQR(SESSION_ID), ...(await sign()) });
-    expect(res.status).toBe(404);
+    expect(res.status).toBe(202);
+    const mine = await prisma.session.findUniqueOrThrow({ where: sessionKey(SESSION_ID) });
+    expect(mine).toMatchObject({ registryAddress: REGISTRY, name: 'Binding', createdBy: null });
+    expect(mine.id).not.toBe(other.id);
   });
 
   it('allows the same on-chain id on two registries but not twice on one', async () => {

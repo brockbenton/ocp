@@ -1,14 +1,14 @@
 import { Router, Request, Response } from 'express';
 import { z } from 'zod';
-import { recoverTypedDataAddress, getAddress } from 'viem';
+import { getAddress } from 'viem';
 import { authMiddleware } from '../middleware/auth';
 import { checkInLimiter } from '../middleware/rateLimit';
 import { validate } from '../middleware/validate';
 import { verifyQR } from '../services/qr.service';
 import prisma from '../lib/prisma';
 import logger from '../lib/logger';
-import { findSessionOr404, closingSessions } from '../lib/session';
-import { chain, registryAddress } from '../lib/contract';
+import { mirrorSession } from '../lib/session';
+import { chain, registryAddress, publicClient } from '../lib/contract';
 import { CHECK_IN_TYPES, checkInDomain } from '../lib/typedData';
 import { findOrCreateMember } from '../services/identity.service';
 
@@ -49,12 +49,15 @@ router.post(
       return;
     }
 
-    // 3. Recover the member's wallet from their typed-data signature. The domain binds
-    //    it to this chain and registry, the struct to this session and this member.
+    // 3. Verify the member's typed-data signature against their smart-wallet address. The
+    //    wallet may be undeployed, so this goes through the chain (ERC-1271, and ERC-6492
+    //    for wrapped signatures) rather than ecrecover. The domain binds it to this chain
+    //    and registry, the struct to this session and this member.
     const checksummedAddress = getAddress(privyWalletAddress);
-    let recoveredAddress: `0x${string}`;
+    let valid: boolean;
     try {
-      recoveredAddress = await recoverTypedDataAddress({
+      valid = await publicClient.verifyTypedData({
+        address: checksummedAddress,
         domain: checkInDomain(chain.id, registryAddress),
         types: CHECK_IN_TYPES,
         primaryType: 'CheckIn',
@@ -65,30 +68,37 @@ router.post(
         },
         signature: memberSignature as `0x${string}`,
       });
-    } catch {
-      res.status(400).json({ error: { code: 'INVALID_SIGNATURE', message: 'Could not recover address from signature' } });
+    } catch (err) {
+      // Could not reach the chain: fail closed, and say it is not the member's fault.
+      logger.error({ msg: 'Signature verification unavailable', err: (err as Error).message });
+      res.status(503).json({ error: { code: 'CHAIN_UNAVAILABLE', message: 'Could not verify the signature, try again' } });
       return;
     }
 
-    // 4. Verify the recovered address matches the Privy-authenticated wallet (binds signature to identity)
-    if (recoveredAddress !== checksummedAddress) {
-      res.status(400).json({ error: { code: 'ADDRESS_MISMATCH', message: 'Signature was not made by your linked wallet' } });
+    // 4. A signature that does not validate for the authenticated wallet is rejected.
+    if (!valid) {
+      res.status(400).json({ error: { code: 'INVALID_SIGNATURE', message: 'Signature was not made by your wallet' } });
       return;
     }
 
-    // 5. Look up the session
-    const session = await findSessionOr404(qr.sessionId, res);
-    if (!session) return;
-
-    if (session.closedAt || closingSessions.has(qr.sessionId)) {
-      res.status(409).json({ error: { code: 'SESSION_CLOSED', message: 'Session is closed' } });
+    // 5. The registry decides whether the session exists and still takes check-ins.
+    let found: Awaited<ReturnType<typeof mirrorSession>>;
+    try {
+      found = await mirrorSession(qr.sessionId);
+    } catch (err) {
+      logger.error({ msg: 'Registry read failed', sessionId: qr.sessionId, err: (err as Error).message });
+      res.status(503).json({ error: { code: 'CHAIN_UNAVAILABLE', message: 'Could not read the registry' } });
       return;
     }
-
-    if (session.onchainStatus !== 'CONFIRMED') {
-      res.status(409).json({ error: { code: 'SESSION_NOT_READY', message: 'Session not yet confirmed on-chain' } });
+    if (!found) {
+      res.status(404).json({ error: { code: 'NOT_FOUND', message: 'Session not found' } });
       return;
     }
+    if (!found.onchain.open) {
+      res.status(409).json({ error: { code: 'SESSION_NOT_OPEN', message: 'Session is not open for check-in' } });
+      return;
+    }
+    const { session } = found;
 
     // 6. Find or create the member record
     const member = await findOrCreateMember(privyWalletAddress, req.user!.privyUserId);

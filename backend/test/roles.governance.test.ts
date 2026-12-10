@@ -28,7 +28,7 @@ vi.mock('@privy-io/server-auth', () => ({
       return {
         id: 'did:privy:officer',
         linkedAccounts: [
-          { type: 'wallet', walletClientType: 'privy', address: '0x1111111111111111111111111111111111111111' },
+          { type: 'smart_wallet', smartWalletType: 'coinbase_smart_wallet', address: '0x1111111111111111111111111111111111111111' },
         ],
       };
     }
