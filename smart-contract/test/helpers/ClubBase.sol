@@ -12,6 +12,7 @@ import {ClubDeployment} from "../../script/ClubDeployment.sol";
 abstract contract ClubBase is Test, ClubDeployment {
     uint256 internal constant HALF_LIFE = 180 days;
     uint256 internal constant STANDING = 10e18;
+    uint256 internal constant SESSION_WINDOW = 12 hours;
     uint256 internal constant START = 1_800_000_000;
 
     AttendanceRegistry internal registry;
@@ -84,8 +85,15 @@ abstract contract ClubBase is Test, ClubDeployment {
         registry.confirmSession(id);
     }
 
-    /// @dev A whole meeting: create, mint, close and confirm.
+    /// @dev A whole meeting: create, mint, close and confirm. Time then moves past the
+    ///      session window, so the next meeting counts too.
     function _meeting(uint256 id, address[] memory attendees) internal {
+        _countedMeeting(id, attendees);
+        skip(SESSION_WINDOW);
+    }
+
+    /// @dev Like `_meeting` but leaves time at the confirmation.
+    function _countedMeeting(uint256 id, address[] memory attendees) internal {
         _createSession(id, 300);
         _mintAll(id, attendees);
         _close(id);

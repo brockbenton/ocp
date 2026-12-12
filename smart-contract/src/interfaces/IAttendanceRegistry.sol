@@ -17,7 +17,8 @@ interface IAttendanceRegistry is IERC5805 {
         Open,
         Pending,
         Confirmed,
-        Rejected
+        Rejected,
+        Voided
     }
 
     /// @dev `date == 0` means the session does not exist.
@@ -49,6 +50,8 @@ interface IAttendanceRegistry is IERC5805 {
     event TokenMintSkipped(address indexed to, uint256 indexed sessionId, SkipReason reason);
     event SessionClosed(uint256 indexed sessionId, address indexed closer, uint16 count);
     event SessionConfirmed(uint256 indexed sessionId, address indexed confirmer, uint48 confirmedAt, uint16 count);
+    event SessionNotCounted(uint256 indexed sessionId, uint48 windowEndsAt);
+    event SessionVoided(uint256 indexed sessionId, address indexed caller, uint48 voidedAt);
     event SessionRejected(uint256 indexed sessionId, address indexed rejecter);
     event BaseCidUpdated(string oldCid, string newCid);
     event SessionMetadataUpdated(uint256 indexed sessionId, string cid);
@@ -73,6 +76,9 @@ interface IAttendanceRegistry is IERC5805 {
     error BatchTooLarge();
     error NotOfficerOrTimelock(address caller);
     error NotPending();
+    error NotTimelock(address caller);
+    error NotConfirmed();
+    error NothingToVoid();
     error SameOfficer();
     error MintingIsPaused(uint64 pausedUntil);
     error MintingNotPaused();
@@ -94,6 +100,7 @@ interface IAttendanceRegistry is IERC5805 {
     function closeSession(uint256 id) external;
     function confirmSession(uint256 id) external;
     function rejectSession(uint256 id) external;
+    function voidSession(uint256 id) external;
     function setBaseCid(string calldata baseCid) external;
     function setSessionMetadata(uint256 id, string calldata cid) external;
     function pauseMinting() external;
@@ -103,6 +110,7 @@ interface IAttendanceRegistry is IERC5805 {
     function totalStanding() external view returns (uint256);
     function getSession(uint256 id) external view returns (Session memory);
     function getSignOff(uint256 id) external view returns (SignOff memory);
+    function nextCountedSessionAt() external view returns (uint256);
     function pausedUntil() external view returns (uint64);
     function nextPauseAt(address officer) external view returns (uint256);
     function unpauseApprover() external view returns (address);
