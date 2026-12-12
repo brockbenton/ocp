@@ -2,7 +2,8 @@ import { Router, Request, Response } from 'express';
 import { authMiddleware } from '../middleware/auth';
 import { adminMiddleware } from '../middleware/admin';
 import { generateQR } from '../services/qr.service';
-import { mirrorSession } from '../lib/session';
+import { currentRegistry, mirrorSession } from '../lib/session';
+import prisma from '../lib/prisma';
 import logger from '../lib/logger';
 
 // Officers create, close and confirm sessions on-chain from their own wallets. The backend
@@ -27,6 +28,45 @@ async function loadSession(sessionId: string, res: Response) {
     return null;
   }
 }
+
+const STATES = ['open', 'pending', 'confirmed', 'rejected', 'voided'] as const;
+type SessionState = (typeof STATES)[number];
+
+// GET /api/v1/sessions — every session on the current registry, as the indexer last read it.
+// ?state=pending feeds the review queue. Officers only.
+router.get('/', authMiddleware, adminMiddleware, async (req: Request, res: Response): Promise<void> => {
+  const wanted = req.query.state;
+  if (wanted !== undefined && !STATES.includes(wanted as SessionState)) {
+    res.status(400).json({ error: { code: 'VALIDATION_ERROR', message: `state must be one of ${STATES.join(', ')}` } });
+    return;
+  }
+  // The registry has no voided state yet, so nothing can match it until the contract adds one.
+  if (wanted === 'voided') {
+    res.json({ data: [] });
+    return;
+  }
+  const filter = wanted === undefined ? {} : { signOffStatus: (wanted as string).toUpperCase() as 'OPEN' | 'PENDING' | 'CONFIRMED' | 'REJECTED' };
+  const rows = await prisma.session.findMany({
+    where: { registryAddress: currentRegistry(), ...filter },
+    include: { _count: { select: { checkIns: { where: { mintStatus: 'CONFIRMED' } } } } },
+    orderBy: { date: 'desc' },
+  });
+  res.json({
+    data: rows.map((s) => ({
+      sessionId: s.sessionIdOnchain,
+      registryAddress: s.registryAddress,
+      name: s.name,
+      date: s.date.toISOString(),
+      semester: s.semester,
+      state: s.signOffStatus.toLowerCase() as SessionState,
+      createdBy: s.createdBy,
+      closer: s.closer,
+      maxAttendees: s.maxAttendees,
+      minted: s.minted,
+      attendeeCount: s._count.checkIns,
+    })),
+  });
+});
 
 // GET /api/v1/sessions/:sessionId — session details from the registry (officers only)
 router.get(

@@ -22,6 +22,7 @@ vi.mock('../src/services/onchain.service', () => ({
     minted: 0,
     open: chain.signOff === 'OPEN',
     signOff: id === '987001' ? chain.signOff : (await otherSession(id)).signOff,
+    closer: null,
   }),
   hasAdminRoleOnChain: async () => false,
   tokenBalanceOnChain: async () => 0n,

@@ -149,5 +149,6 @@ CONTRACT_BASE_CID          # Default: unset (metadata URIs are null)
 DEFAULT_SEMESTER_ART_CID   # Default: placeholder CID
 SEMESTER_ART_CIDS          # JSON object {semester: cid}. Default: none
 RELAY_MIN_BALANCE_ETH      # Default: 0.005
+REGISTRY_START_BLOCK       # Registry deployment block, where the indexer starts. Default: current block
 ```
 
