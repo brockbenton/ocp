@@ -98,4 +98,38 @@ contract GasTest is GovernanceBase {
         emit log_named_uint("mint", used);
         assertLt(used, 150_000);
     }
+
+    function test_gas_voidAndWindowedConfirm() public {
+        _history();
+
+        // A confirmation inside the window is dropped and stays cheap.
+        _createSession(9001, 300);
+        _mintAll(9001, _members(200));
+        _close(9001);
+        uint256 g = gasleft();
+        _confirm(9001);
+        uint256 used = g - gasleft();
+        emit log_named_uint("confirmSession, dropped by the window", used);
+        assertLt(used, 200_000);
+
+        // Voiding is one storage write however many sessions there are.
+        g = gasleft();
+        vm.prank(address(timelock));
+        registry.voidSession(1);
+        used = g - gasleft();
+        emit log_named_uint("voidSession, 400 sessions", used);
+        assertLt(used, 100_000);
+
+        // Reads still cost O(confirmed sessions) with a voided one in the list.
+        g = gasleft();
+        registry.standingOf(alice);
+        used = g - gasleft();
+        emit log_named_uint("standingOf, 400 sessions, one voided", used);
+        assertLt(used, 5_000_000);
+        g = gasleft();
+        registry.totalStanding();
+        used = g - gasleft();
+        emit log_named_uint("totalStanding, 400 sessions, one voided", used);
+        assertLt(used, 5_000_000);
+    }
 }

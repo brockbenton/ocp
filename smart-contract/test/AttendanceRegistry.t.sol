@@ -320,7 +320,7 @@ contract AttendanceRegistryTest is ClubBase {
     }
 
     function test_standing_halvesEveryHalfLife() public {
-        _meeting(1, _list(alice));
+        _countedMeeting(1, _list(alice));
         skip(HALF_LIFE);
         assertEq(registry.standingOf(alice), STANDING / 2);
         skip(HALF_LIFE);
@@ -338,19 +338,19 @@ contract AttendanceRegistryTest is ClubBase {
     }
 
     function test_standing_attendancesStackAndEachDecaysOnItsOwn() public {
-        _meeting(1, _list(alice));
+        _countedMeeting(1, _list(alice));
         skip(HALF_LIFE);
-        _meeting(2, _list(alice));
+        _countedMeeting(2, _list(alice));
         assertEq(registry.standingOf(alice), STANDING + STANDING / 2);
         skip(HALF_LIFE);
         assertEq(registry.standingOf(alice), STANDING / 2 + STANDING / 4);
     }
 
     function test_standing_matchesTheReferenceModel() public {
-        _meeting(1, _list(alice));
+        _countedMeeting(1, _list(alice));
         uint256 first = block.timestamp;
         skip(37 days);
-        _meeting(2, _list(alice));
+        _countedMeeting(2, _list(alice));
         uint256 second = block.timestamp;
         skip(101 days + 5 hours);
         uint256 expected = ReferenceDecay.decay(STANDING, block.timestamp - first, HALF_LIFE)
@@ -551,6 +551,291 @@ contract AttendanceRegistryTest is ClubBase {
         vm.prank(officerA);
         registry.setSessionMetadata(7, "session-cid");
         assertEq(registry.uri(7), "ipfs://session-cid");
+    }
+
+    // -------------------------------------------------------------------------
+    // Session window: one Standing-earning session per 12 hours
+    // -------------------------------------------------------------------------
+
+    event SessionNotCounted(uint256 indexed sessionId, uint48 windowEndsAt);
+    event SessionVoided(uint256 indexed sessionId, address indexed caller, uint48 voidedAt);
+
+    function test_window_secondSessionInsideTheWindowCountsForNothing() public {
+        _countedMeeting(1, _list(alice));
+        uint256 first = block.timestamp;
+        assertEq(registry.nextCountedSessionAt(), first + 12 hours);
+        skip(12 hours - 1);
+
+        _createSession(2, 10);
+        _mint(2, alice);
+        _mint(2, bob);
+        _close(2);
+        vm.expectEmit(true, false, false, true, address(registry));
+        emit SessionNotCounted(2, uint48(first + 12 hours));
+        _confirm(2);
+
+        // Still Confirmed, with its count recorded, but worth nothing.
+        assertEq(uint8(registry.getSignOff(2).status), uint8(IAttendanceRegistry.Status.Confirmed));
+        assertEq(registry.getSignOff(2).count, 2);
+        assertEq(registry.standingOf(bob), 0);
+        assertEq(registry.standingOf(alice), registry.totalStanding());
+        assertEq(registry.nextCountedSessionAt(), first + 12 hours);
+    }
+
+    function test_window_countsAgainExactlyAtTwelveHours() public {
+        _countedMeeting(1, _list(alice));
+        uint256 first = block.timestamp;
+        skip(12 hours);
+        _countedMeeting(2, _list(bob));
+        assertGt(registry.standingOf(bob), 0);
+        assertEq(registry.nextCountedSessionAt(), first + 24 hours);
+    }
+
+    function test_window_anchorsOnTheLastCountedSessionNotTheLastConfirmed() public {
+        _countedMeeting(1, _list(alice)); // counted at T
+        skip(8 hours);
+        _countedMeeting(2, _list(bob)); // T+8h: dropped, must not move the window
+        skip(4 hours);
+        _countedMeeting(3, _list(carol)); // T+12h: counts
+        assertEq(registry.standingOf(bob), 0);
+        assertGt(registry.standingOf(carol), 0);
+    }
+
+    function test_window_emptySessionNeverUsesTheWindow() public {
+        _countedMeeting(1, new address[](0));
+        assertEq(registry.nextCountedSessionAt(), 0);
+        _countedMeeting(2, _list(alice));
+        assertGt(registry.standingOf(alice), 0);
+    }
+
+    function test_window_rejectedSessionNeverUsesTheWindow() public {
+        _createSession(1, 10);
+        _mint(1, alice);
+        _close(1);
+        vm.prank(officerB);
+        registry.rejectSession(1);
+        assertEq(registry.nextCountedSessionAt(), 0);
+        _countedMeeting(2, _list(bob));
+        assertGt(registry.standingOf(bob), 0);
+    }
+
+    function test_window_timelockConfirmationIsSubjectToIt() public {
+        _countedMeeting(1, _list(alice));
+        _createSession(2, 10);
+        _mint(2, bob);
+        _close(2);
+        vm.prank(address(timelock));
+        registry.confirmSession(2);
+        assertEq(registry.standingOf(bob), 0);
+    }
+
+    function test_window_uncountedSessionCannotBeVoided() public {
+        _countedMeeting(1, _list(alice));
+        _countedMeeting(2, _list(bob)); // dropped
+        vm.prank(address(timelock));
+        vm.expectRevert(IAttendanceRegistry.NothingToVoid.selector);
+        registry.voidSession(2);
+    }
+
+    // -------------------------------------------------------------------------
+    // voidSession (Timelock only, forward-looking)
+    // -------------------------------------------------------------------------
+
+    function test_void_stopsTheSessionCountingFromNowOn() public {
+        _countedMeeting(1, _list(alice));
+        _meeting_afterWindow(2, _list(alice));
+        uint256 both = registry.standingOf(alice);
+        assertEq(both, registry.totalStanding());
+
+        vm.expectEmit(true, true, false, true, address(registry));
+        emit SessionVoided(1, address(timelock), uint48(block.timestamp));
+        vm.prank(address(timelock));
+        registry.voidSession(1);
+
+        assertEq(uint8(registry.getSignOff(1).status), uint8(IAttendanceRegistry.Status.Voided));
+        assertLt(registry.standingOf(alice), both);
+        assertEq(registry.standingOf(alice), registry.totalStanding());
+        // The tokens remain; only the Standing is gone.
+        assertEq(registry.balanceOf(alice, 1), 1);
+    }
+
+    function test_void_onlyTheTimelock() public {
+        _countedMeeting(1, _list(alice));
+        address[4] memory callers = [officerA, officerB, relay, alice];
+        for (uint256 i = 0; i < callers.length; ++i) {
+            vm.prank(callers[i]);
+            vm.expectRevert(abi.encodeWithSelector(IAttendanceRegistry.NotTimelock.selector, callers[i]));
+            registry.voidSession(1);
+        }
+        assertGt(registry.standingOf(alice), 0);
+    }
+
+    function test_void_onlyConfirmedSessions() public {
+        vm.startPrank(address(timelock));
+        vm.expectRevert(IAttendanceRegistry.NotConfirmed.selector);
+        registry.voidSession(99); // unknown
+        vm.stopPrank();
+
+        _createSession(1, 10);
+        _mint(1, alice);
+        vm.prank(address(timelock));
+        vm.expectRevert(IAttendanceRegistry.NotConfirmed.selector);
+        registry.voidSession(1); // Open
+
+        _close(1);
+        vm.prank(address(timelock));
+        vm.expectRevert(IAttendanceRegistry.NotConfirmed.selector);
+        registry.voidSession(1); // Pending
+
+        vm.prank(officerB);
+        registry.rejectSession(1);
+        vm.prank(address(timelock));
+        vm.expectRevert(IAttendanceRegistry.NotConfirmed.selector);
+        registry.voidSession(1); // Rejected
+    }
+
+    function test_void_cannotBeRepeated() public {
+        _countedMeeting(1, _list(alice));
+        vm.startPrank(address(timelock));
+        registry.voidSession(1);
+        vm.expectRevert(IAttendanceRegistry.NotConfirmed.selector);
+        registry.voidSession(1);
+        vm.stopPrank();
+    }
+
+    function test_void_aVoidedSessionCannotBeConfirmedOrRejectedAgain() public {
+        _countedMeeting(1, _list(alice));
+        vm.prank(address(timelock));
+        registry.voidSession(1);
+        vm.prank(officerA);
+        vm.expectRevert(IAttendanceRegistry.NotPending.selector);
+        registry.rejectSession(1);
+        vm.prank(officerB);
+        vm.expectRevert(IAttendanceRegistry.NotPending.selector);
+        registry.confirmSession(1);
+    }
+
+    function test_void_theWindowStaysUsed() public {
+        _countedMeeting(1, _list(alice));
+        vm.prank(address(timelock));
+        registry.voidSession(1);
+        _countedMeeting(2, _list(bob)); // same window: still dropped
+        assertEq(registry.standingOf(bob), 0);
+    }
+
+    function test_void_pastSnapshotsKeepTheSession() public {
+        _countedMeeting(1, _list(alice));
+        skip(1 days);
+        uint256 snapshot = block.timestamp;
+        skip(1 days);
+        uint256 votes = registry.getPastVotes(alice, snapshot);
+        uint256 supply = registry.getPastTotalSupply(snapshot);
+        assertGt(votes, 0);
+        assertEq(supply, votes);
+
+        vm.prank(address(timelock));
+        registry.voidSession(1);
+        uint256 voidedAt = block.timestamp;
+        skip(1);
+
+        // Before the void: unchanged. At and after it: gone.
+        assertEq(registry.getPastVotes(alice, snapshot), votes);
+        assertEq(registry.getPastTotalSupply(snapshot), supply);
+        assertGt(registry.getPastVotes(alice, voidedAt - 1), 0);
+        assertEq(registry.getPastVotes(alice, voidedAt), 0);
+        assertEq(registry.getPastTotalSupply(voidedAt), 0);
+        assertEq(registry.getVotes(alice), 0);
+        skip(HALF_LIFE);
+        assertEq(registry.getPastVotes(alice, snapshot), votes);
+    }
+
+    function test_void_aLaterSessionStillCountsAndEarlierSnapshotsIgnoreIt() public {
+        _countedMeeting(1, _list(alice));
+        skip(1 days);
+        vm.prank(address(timelock));
+        registry.voidSession(1);
+        uint256 voidedAt = block.timestamp;
+        skip(12 hours);
+        _countedMeeting(2, _list(alice));
+        skip(1);
+        assertEq(registry.getPastVotes(alice, voidedAt), 0);
+        assertGt(registry.standingOf(alice), 0);
+        assertEq(registry.standingOf(alice), registry.totalStanding());
+    }
+
+    function test_void_proposalSnapshotsStayFixed() public {
+        // A vote's weight is read at its snapshot, so voiding later cannot change it.
+        _countedMeeting(1, _list(alice));
+        skip(1 hours);
+        uint256 snapshot = block.timestamp;
+        skip(1);
+        uint256 weight = registry.getPastVotes(alice, snapshot);
+        vm.prank(address(timelock));
+        registry.voidSession(1);
+        skip(1);
+        assertEq(registry.getPastVotes(alice, snapshot), weight);
+    }
+
+    /// @dev A meeting held after the window of the previous one.
+    function _meeting_afterWindow(uint256 id, address[] memory attendees) private {
+        skip(SESSION_WINDOW);
+        _countedMeeting(id, attendees);
+    }
+
+    /// @dev Random meetings, voids and waits: the total always equals the sum of the members,
+    ///      and every earlier snapshot reads the same at the end.
+    function testFuzz_standing_totalMatchesMembersWithWindowAndVoids(uint256 seed) public {
+        address[4] memory who = [alice, bob, carol, makeAddr("dave")];
+        uint256[] memory snapTimes = new uint256[](24);
+        uint256[] memory snapTotals = new uint256[](24);
+        uint256[][] memory snapVotes = new uint256[][](24);
+        uint256 snaps;
+        uint256 sessions;
+
+        for (uint256 step = 0; step < 24; ++step) {
+            seed = uint256(keccak256(abi.encode(seed, step)));
+            uint256 action = seed % 4;
+            uint256 r = seed >> 8;
+            if (action <= 1) {
+                address[] memory attendees = new address[](0);
+                for (uint256 j = 0; j < 4; ++j) {
+                    if ((r >> j) & 1 == 1) attendees = _append(attendees, who[j]);
+                }
+                _countedMeeting(++sessions, attendees);
+            } else if (action == 2 && sessions != 0) {
+                vm.prank(address(timelock));
+                try registry.voidSession(1 + (r % sessions)) {} catch {}
+            } else {
+                skip(1 + (r % 20 hours));
+            }
+            skip(1);
+
+            uint256 sum;
+            snapVotes[snaps] = new uint256[](4);
+            for (uint256 j = 0; j < 4; ++j) {
+                sum += registry.standingOf(who[j]);
+            }
+            assertEq(registry.totalStanding(), sum);
+
+            skip(1);
+            snapTimes[snaps] = block.timestamp - 1;
+            snapTotals[snaps] = registry.getPastTotalSupply(snapTimes[snaps]);
+            for (uint256 j = 0; j < 4; ++j) {
+                snapVotes[snaps][j] = registry.getPastVotes(who[j], snapTimes[snaps]);
+            }
+            ++snaps;
+        }
+
+        skip(HALF_LIFE / 3);
+        for (uint256 i = 0; i < snaps; ++i) {
+            assertEq(registry.getPastTotalSupply(snapTimes[i]), snapTotals[i]);
+            uint256 sum;
+            for (uint256 j = 0; j < 4; ++j) {
+                assertEq(registry.getPastVotes(who[j], snapTimes[i]), snapVotes[i][j]);
+                sum += snapVotes[i][j];
+            }
+            assertEq(snapTotals[i], sum);
+        }
     }
 
     // -------------------------------------------------------------------------
