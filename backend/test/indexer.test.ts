@@ -125,8 +125,13 @@ describe('session indexer', () => {
     const getLogs = stubChain(500, []);
     await indexOnce();
     expect(getLogs).not.toHaveBeenCalled();
-    const cursor = await prisma.indexerCursor.findUnique({ where: { registryAddress: currentRegistry() } });
-    expect(cursor).toBeNull();
+    const cursor = await prisma.indexerCursor.findUniqueOrThrow({ where: { registryAddress: currentRegistry() } });
+    expect(cursor.lastBlock).toBe(BigInt(500));
+
+    // The next poll reads from the block after it, so nothing is skipped from here on.
+    const later = stubChain(520, []);
+    await indexOnce();
+    expect(later.mock.calls[0][0]).toMatchObject({ fromBlock: BigInt(501), toBlock: BigInt(520) });
   });
 
   it('narrows the block range when the node refuses it', async () => {

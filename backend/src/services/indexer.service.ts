@@ -61,8 +61,11 @@ export async function indexOnce(): Promise<number> {
       // No deployment block configured: begin at the head. Earlier sessions are still
       // found when someone opens them or checks in, just not listed until then.
       logger.warn({ msg: 'REGISTRY_START_BLOCK is unset: indexing from the current block' });
+      // Remember the head, or every poll would skip ahead again and read nothing.
+      await prisma.indexerCursor.create({ data: { registryAddress: registry, lastBlock: head } });
+      return 0;
     }
-    next = start ?? head + ONE;
+    next = start;
   }
 
   let refreshed = 0;
