@@ -7,7 +7,7 @@ Always confirm the target network (Base Sepolia or Base Mainnet) before any on-c
 ## 1. Pre-flight
 
 ```bash
-cd smart-contract
+cd contracts
 ~/.foundry/bin/forge build
 ~/.foundry/bin/forge test
 ```

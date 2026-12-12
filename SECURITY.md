@@ -14,13 +14,13 @@ Check each PR against the inventory below and flag:
 4. **Signatures:** signed messages without `chainId` + contract binding, a nonce or an expiry; replay across sessions, contracts or chains.
 5. **AuthZ:** officer checks that are not read live from the chain, that fail open on RPC errors, or that trust client-supplied addresses.
 6. **Privacy:** PII (email, linked accounts) on any unauthenticated endpoint.
-7. **Contracts:** violations of `smart-contract/CLAUDE.md` (proxies, `tx.origin`, `block.timestamp` in access control, unbounded governance parameters, transferable tokens).
+7. **Contracts:** violations of `contracts/CLAUDE.md` (proxies, `tx.origin`, `block.timestamp` in access control, unbounded governance parameters, transferable tokens).
 8. **This file:** a PR that changes security behavior must update the matching row.
 
 | Tag | Meaning |
 |---|---|
 | ✅ **Live** | Running today (the legacy attendance app) |
-| 🔧 **Built** | Implemented and tested in `smart-contract/`; **not deployed or audited** |
+| 🔧 **Built** | Implemented and tested in `contracts/`; **not deployed or audited** |
 | 🟡 **Planned** | Not built yet |
 | ⚠️ **Gap** | Known weakness, not yet fixed |
 | 📝 **Accepted** | Residual risk we have knowingly accepted |
@@ -127,7 +127,7 @@ Check each PR against the inventory below and flag:
 | Gasless check-in | ✅ | The backend wallet pays mint gas |
 | Postgres-backed mint queue | ✅ | A `PENDING` row in `check_ins` is the queue entry; one worker mints the oldest first, 3 attempts with backoff, then reconciles against the chain. Run one backend instance |
 | Sponsored voting | 🟡 | CDP Paymaster via Privy smart wallets. Members can always vote by paying gas themselves |
-| Relay key rotation | 🔧 | Pause, then a governance proposal rotates `RELAY_ROLE` (see `smart-contract/DEPLOY.md`) |
+| Relay key rotation | 🔧 | Pause, then a governance proposal rotates `RELAY_ROLE` (see `contracts/DEPLOY.md`) |
 
 ## 8. Backend API
 
