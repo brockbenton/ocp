@@ -75,25 +75,21 @@ async function sign(
   overrides: { chainId?: number; registry?: `0x${string}`; sessionId?: string; signer?: typeof member } = {},
   signedAt = Date.now(),
 ) {
-  const request = browser.checkInTypedData(
+  const request = browser.checkInSignRequest(
     overrides.chainId ?? BASE_SEPOLIA,
     overrides.registry ?? REGISTRY,
-    { sessionId: overrides.sessionId ?? SESSION_ID, member: MEMBER, signedAt },
+    { sessionId: overrides.sessionId ?? SESSION_ID, member: MEMBER as `0x${string}`, signedAt },
   );
-  // The wallet receives the request as JSON, so sign exactly what survives that trip.
-  const memberSignature = await (overrides.signer ?? member).signTypedData(
-    JSON.parse(JSON.stringify(request)) as Parameters<typeof member.signTypedData>[0],
-  );
+  // The request is exactly what the smart wallet client signs in the browser.
+  const memberSignature = await (overrides.signer ?? member).signTypedData(request);
   return { memberSignature, signedAt };
 }
 
 /** A check-in signature made by another account for its own address. */
 async function signAs(account: typeof member) {
   const signedAt = Date.now();
-  const request = browser.checkInTypedData(BASE_SEPOLIA, REGISTRY, { sessionId: SESSION_ID, member: account.address, signedAt });
-  const memberSignature = await account.signTypedData(
-    JSON.parse(JSON.stringify(request)) as Parameters<typeof member.signTypedData>[0],
-  );
+  const request = browser.checkInSignRequest(BASE_SEPOLIA, REGISTRY, { sessionId: SESSION_ID, member: account.address, signedAt });
+  const memberSignature = await account.signTypedData(request);
   return { memberSignature, signedAt };
 }
 

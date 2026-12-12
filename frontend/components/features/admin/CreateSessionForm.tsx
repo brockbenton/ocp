@@ -2,34 +2,41 @@
 
 import { useState } from 'react';
 import { useMutation } from '@tanstack/react-query';
-import { createSession } from '@/lib/api/admin';
-import { requireIdentityToken, ApiRequestError } from '@/lib/api/client';
+import { getSession } from '@/lib/api/admin';
+import { requireIdentityToken } from '@/lib/api/client';
+import { useOfficerActions } from '@/hooks/useOfficerActions';
+import { DEFAULT_MAX_ATTENDEES, MAX_ATTENDEES, registryErrorMessage, semesterFor } from '@/lib/registry';
 
 interface CreateSessionFormProps {
   onSuccess: () => void;
 }
 
 // Keeps the picked day in local time, and the meeting timer starts from this time of day.
-function dayAtCurrentTime(day: string): string {
+function dayAtCurrentTime(day: string): Date {
   const [year, month, date] = day.split('-').map(Number);
   const at = new Date();
   at.setFullYear(year, month - 1, date);
-  return at.toISOString();
+  return at;
 }
 
 export default function CreateSessionForm({ onSuccess }: CreateSessionFormProps) {
   const [name, setName] = useState('');
   const [date, setDate] = useState('');
+  const [maxAttendees, setMaxAttendees] = useState(DEFAULT_MAX_ATTENDEES);
   const [errorMessage, setErrorMessage] = useState('');
+  const send = useOfficerActions();
 
   const { mutate, isPending } = useMutation({
     mutationFn: async () => {
-      const token = await requireIdentityToken();
+      // The officer's own wallet creates the session on-chain; the id is a timestamp, unique per call.
       const sessionId = Date.now().toString();
-      return createSession(
-        { sessionId, date: dayAtCurrentTime(date), name: name.trim() },
-        token,
-      );
+      const when = dayAtCurrentTime(date);
+      await send({
+        functionName: 'createSession',
+        args: [BigInt(sessionId), BigInt(Math.floor(when.getTime() / 1000)), name.trim(), semesterFor(when), maxAttendees, ''],
+      });
+      // Have the backend read it from the registry so it shows up in the list and the QR page works.
+      return getSession(sessionId, await requireIdentityToken());
     },
     onSuccess: () => {
       setName('');
@@ -38,11 +45,7 @@ export default function CreateSessionForm({ onSuccess }: CreateSessionFormProps)
       onSuccess();
     },
     onError: (err) => {
-      if (err instanceof ApiRequestError) {
-        setErrorMessage(err.message);
-      } else {
-        setErrorMessage((err instanceof Error ? err.message : 'Failed to create session').slice(0, 200));
-      }
+      setErrorMessage(registryErrorMessage(err));
     },
   });
 
@@ -82,6 +85,18 @@ export default function CreateSessionForm({ onSuccess }: CreateSessionFormProps)
               required
             />
           </div>
+          <div className="space-y-1">
+            <label className="block text-sm font-medium text-content">Capacity</label>
+            <input
+              type="number"
+              min={1}
+              max={MAX_ATTENDEES}
+              value={maxAttendees}
+              onChange={(e) => setMaxAttendees(Number(e.target.value))}
+              className="w-full border border-line rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-green"
+              required
+            />
+          </div>
         </div>
 
         {errorMessage && <p className="text-status-neg text-sm">{errorMessage}</p>}
@@ -92,7 +107,7 @@ export default function CreateSessionForm({ onSuccess }: CreateSessionFormProps)
             disabled={isPending}
             className="py-2 px-5 rounded-lg bg-content text-canvas text-sm font-semibold hover:bg-content-secondary disabled:opacity-50 transition-colors"
           >
-            {isPending ? 'Creating...' : 'Create Session'}
+            {isPending ? 'Waiting for your wallet…' : 'Create Session'}
           </button>
         </div>
       </form>

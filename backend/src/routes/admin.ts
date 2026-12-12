@@ -51,6 +51,7 @@ router.get('/sessions', async (_req: Request, res: Response): Promise<void> => {
       txHash: s.txHash,
       closeTxHash: s.closeTxHash,
       onchainStatus: s.onchainStatus,
+      signOffStatus: s.signOffStatus,
       closedAt: s.closedAt?.toISOString() ?? null,
       createdAt: s.createdAt.toISOString(),
       attendeeCount: s._count.checkIns,
