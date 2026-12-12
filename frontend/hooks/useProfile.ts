@@ -29,11 +29,14 @@ export function useUpdateProfile() {
   });
 }
 
-/** The signed-in member's smart wallet address. The backend's answer wins once it loads. */
+/**
+ * The signed-in member's smart wallet address, the same value before and after the
+ * profile loads. The profile's address is only a fallback while Privy has no smart wallet.
+ */
 export function useMemberAddress(): string | undefined {
   const { user } = usePrivy();
   const { data: profile } = useProfile();
-  return profile?.walletAddress ?? smartWalletAddressOf(user);
+  return smartWalletAddressOf(user) ?? profile?.walletAddress;
 }
 
 // Never the raw email: chosen username → shortened wallet → generic fallback.

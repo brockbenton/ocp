@@ -131,7 +131,7 @@ export default function CheckInFlow({ onRestart }: CheckInFlowProps) {
 
   const { mutate: processCheckIn } = useMutation({
     mutationFn: async (qrPayload: string) => {
-      // 1. The member's identity is their embedded wallet
+      // 1. The member's identity is their smart wallet
       if (!address || !smartWallet) {
         throw new Error('Your wallet is still being set up. Wait a moment and scan again.');
       }
@@ -164,8 +164,8 @@ export default function CheckInFlow({ onRestart }: CheckInFlowProps) {
       setStep('signing');
       const signedAt = Date.now();
 
-      // A smart wallet signature; for a wallet not deployed yet it is ERC-6492
-      // wrapped, and the backend verifies it on-chain.
+      // A contract-wallet signature; for a wallet not deployed yet it is ERC-6492 wrapped,
+      // so the backend must verify it on-chain, not by recovering an ECDSA address.
       const signature = await smartWallet.signTypedData(
         {
           account: smartWallet.account,
@@ -302,8 +302,9 @@ export default function CheckInFlow({ onRestart }: CheckInFlowProps) {
         {!scannerOpen && (
           <button
             type="button"
+            disabled={!smartWallet}
             onClick={() => setScannerOpen(true)}
-            className="mt-6 flex h-14 w-full items-center justify-center gap-2 rounded bg-green text-base font-medium text-canvas transition-colors hover:bg-green-dim"
+            className="mt-6 flex h-14 w-full items-center justify-center gap-2 rounded bg-green text-base font-medium text-canvas transition-colors hover:bg-green-dim disabled:opacity-50"
           >
             <QrIcon size={18} />
             {OPEN_SCANNER_LABEL}

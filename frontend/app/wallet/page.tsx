@@ -12,6 +12,7 @@ import { Avatar, Button, Card, CopyChip } from '@/components/ui';
 import { ExternalLinkIcon, PlusIcon } from '@/components/ui/icons';
 import { useProfile, useMemberAddress, useDisplayName } from '@/hooks/useProfile';
 import { shortenAddress } from '@/lib/address';
+import { embeddedAddressOf } from '@/lib/identity';
 import { BASESCAN_URL } from '@/lib/constants';
 import FullPageSpinner from '@/components/shared/FullPageSpinner';
 
@@ -45,7 +46,7 @@ const EXTERNAL_LINK_CLASSES =
   'inline-flex items-center gap-1.5 text-sm font-medium text-content transition hover:text-content-secondary';
 
 export default function WalletPage() {
-  const { ready, authenticated, unlinkWallet } = usePrivy();
+  const { ready, authenticated, user, unlinkWallet } = usePrivy();
   const router = useRouter();
   const address = useMemberAddress();
   const displayName = useDisplayName();
@@ -63,7 +64,8 @@ export default function WalletPage() {
   const externalWallets = wallets.filter((w) => w.walletClientType !== EMBEDDED_WALLET_CLIENT_TYPE);
 
   const onExport = () => {
-    if (address) void exportWallet({ address });
+    const embedded = embeddedAddressOf(user);
+    if (embedded) void exportWallet({ address: embedded });
   };
 
   return (
