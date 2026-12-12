@@ -1,6 +1,8 @@
 export const queryKeys = {
   session: (id: string) => ['session', id] as const,
   checkIn: (checkInId: string) => ['checkIn', checkInId] as const,
+  meetings: (state?: string) => ['meetings', state ?? 'all'] as const,
+  pauseState: () => ['registry', 'pause'] as const,
   adminSessions: () => ['admin', 'sessions'] as const,
   sessionAttendees: (sessionId: string) => ['admin', 'sessions', sessionId, 'attendees'] as const,
   sessionQR: (sessionId: string) => ['session', sessionId, 'qr'] as const,

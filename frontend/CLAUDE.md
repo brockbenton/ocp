@@ -45,8 +45,10 @@ frontend/
 - Query keys are defined as constants in `lib/api/queryKeys.ts`.
 
 ### Contract Interaction
-- The frontend does not read or write the contract today. Minting goes through the backend relay.
-- The contract address comes from `CONTRACT_ADDRESS` in `lib/constants.ts` (env var, never hardcoded).
+- Members never write to the contract: check-ins are signed (EIP-712) and the backend relay mints.
+- Officers send their own registry calls (`createSession`, `closeSession`, `confirmSession`, `rejectSession`, pause) through `hooks/useRegistryWrite.ts`, from their own smart wallet with the paymaster paying gas. The ABI slice lives in `lib/contracts/registry.ts`; keep it in step with `IAttendanceRegistry.sol`.
+- Reads that must be live (pause state) use `lib/chain.ts`. The contract address comes from `CONTRACT_ADDRESS` in `lib/constants.ts` (env var, never hardcoded).
+- Never enable Privy delegated actions or session signers.
 
 ### Auth / Wallet
 - Use `usePrivy()` and `useWallets()` from Privy everywhere. Never access `window.ethereum` directly.
@@ -70,5 +72,6 @@ frontend/
 NEXT_PUBLIC_PRIVY_APP_ID
 NEXT_PUBLIC_CONTRACT_ADDRESS
 NEXT_PUBLIC_API_URL
+NEXT_PUBLIC_RPC_URL   # optional; overrides the public Base Sepolia RPC
 ```
 
