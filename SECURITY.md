@@ -106,6 +106,7 @@ Check each PR against the inventory below and flag:
 | Stable past values | 🔧 | A session's tokens cannot change after it closes and it counts only from its confirmation time, so past snapshots recompute exactly |
 | Bounded gas | 🔧 | Reads walk confirmed sessions (about 10k gas each); about 4M gas at 400 sessions. Check against paymaster gas caps |
 | Legacy history is read-only | ✅ | Sessions and check-ins from an earlier registry stay in Postgres tagged by `registryAddress`. They are not counted in attendance numbers, are never minted on the current registry (the mint worker filters by it), and carry no Standing |
+| Attendance stats follow officer sign-off | ✅ | Sessions mirror the registry's sign-off status (`sessions.sign_off_status`, refreshed every 60 s while OPEN or PENDING). Admin and member attendance numbers count only CONFIRMED sessions on the current registry, the same ones Standing counts. A confirmed session nobody checked in to is not in the database, so it is not in the denominator |
 | No Standing revoke | 📝 | A confirmed session cannot be undone; a bad token means rejecting the whole session before confirmation (#113) |
 
 ## 6. Contracts
