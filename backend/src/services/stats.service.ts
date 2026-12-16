@@ -4,9 +4,15 @@ import logger from '../lib/logger';
 import { tokenMetadataUri, buildMeetingNumberMap } from './ipfs.service';
 import { semesterArtUrl } from './art.service';
 import { standingsOf, formatStanding } from './standing.service';
-import { semesterFor } from '../lib/session';
+import { semesterFor, currentRegistry } from '../lib/session';
 
 const CONFIRMED_STATUS = 'CONFIRMED' as const;
+
+/**
+ * Attendance numbers (percentages, streaks, headcounts) cover the current registry only.
+ * Sessions from an earlier registry stay as read-only history in the vault and session list.
+ */
+const currentSessions = () => ({ onchainStatus: CONFIRMED_STATUS, registryAddress: currentRegistry() }) as const;
 const MS_PER_DAY = 86_400_000;
 const ROLLING_WINDOW_DAYS = [30, 90, 180] as const;
 
@@ -57,7 +63,7 @@ export async function buildMemberStats(
 }> {
   // 1. All confirmed sessions (needed for attendance % denominators)
   const sessions = await prisma.session.findMany({
-    where: { onchainStatus: CONFIRMED_STATUS },
+    where: currentSessions(),
     select: { id: true, semester: true, sessionIdOnchain: true, name: true, date: true },
     orderBy: { date: 'desc' },
   });
@@ -182,6 +188,10 @@ export async function buildMemberStats(
 export interface VaultToken {
   tokenId: string;
   sessionIdOnchain: string;
+  /** The registry the token was minted on (lowercase). */
+  registryAddress: string;
+  /** True for tokens from an earlier registry: read-only history, no Standing. */
+  legacy: boolean;
   name: string;
   date: string;
   semester: string;
@@ -201,12 +211,18 @@ export interface MemberVault {
 
 export async function buildMemberVault(address: string): Promise<MemberVault> {
   const walletAddress = address.toLowerCase();
+  const current = currentRegistry();
 
+  // Every registry's sessions, so legacy tokens keep their history. Meeting numbers are
+  // counted within one registry, and ids can repeat across registries.
   const confirmedSessions = await prisma.session.findMany({
     where: { onchainStatus: CONFIRMED_STATUS },
-    select: { sessionIdOnchain: true, date: true, semester: true },
+    select: { registryAddress: true, sessionIdOnchain: true, date: true, semester: true },
   });
-  const meetingNumbers = buildMeetingNumberMap(confirmedSessions);
+  const meetingNumbers = new Map<string, Map<string, number>>();
+  for (const registry of new Set(confirmedSessions.map((s) => s.registryAddress))) {
+    meetingNumbers.set(registry, buildMeetingNumberMap(confirmedSessions.filter((s) => s.registryAddress === registry)));
+  }
 
   const member = await prisma.member.findUnique({
     where: { walletAddress },
@@ -223,18 +239,25 @@ export async function buildMemberVault(address: string): Promise<MemberVault> {
     return { walletAddress, found: false, tokenCount: 0, tokens: [] };
   }
 
-  const tokens: VaultToken[] = member.checkIns.map((c) => ({
-    tokenId: c.session.sessionIdOnchain,
-    sessionIdOnchain: c.session.sessionIdOnchain,
-    name: c.session.name,
-    date: c.session.date.toISOString(),
-    semester: c.session.semester,
-    meetingNumber: meetingNumbers.get(c.session.sessionIdOnchain) ?? 0,
-    mintStatus: c.mintStatus,
-    txHash: c.txHash,
-    imageUrl: semesterArtUrl(c.session.semester),
-    metadataUri: tokenMetadataUri(c.session.sessionIdOnchain),
-  }));
+  const tokens: VaultToken[] = member.checkIns.map((c) => {
+    const legacy = c.session.registryAddress !== current;
+    return {
+      // Ids repeat across registries, so a legacy token's id carries its registry.
+      tokenId: legacy ? `${c.session.registryAddress}:${c.session.sessionIdOnchain}` : c.session.sessionIdOnchain,
+      sessionIdOnchain: c.session.sessionIdOnchain,
+      registryAddress: c.session.registryAddress,
+      legacy,
+      name: c.session.name,
+      date: c.session.date.toISOString(),
+      semester: c.session.semester,
+      meetingNumber: meetingNumbers.get(c.session.registryAddress)?.get(c.session.sessionIdOnchain) ?? 0,
+      mintStatus: c.mintStatus,
+      txHash: c.txHash,
+      imageUrl: semesterArtUrl(c.session.semester),
+      // The base CID belongs to the current registry's contract.
+      metadataUri: legacy ? null : tokenMetadataUri(c.session.sessionIdOnchain),
+    };
+  });
 
   return { walletAddress, found: true, tokenCount: tokens.length, tokens };
 }
@@ -271,7 +294,7 @@ export async function buildPersonalStats(
   const walletAddress = address.toLowerCase();
 
   const confirmedSessions = await prisma.session.findMany({
-    where: { onchainStatus: CONFIRMED_STATUS },
+    where: currentSessions(),
     select: { sessionIdOnchain: true, date: true, semester: true },
     orderBy: { date: 'desc' },
   });
@@ -294,7 +317,7 @@ export async function buildPersonalStats(
     where: { walletAddress },
     include: {
       checkIns: {
-        where: { session: { onchainStatus: CONFIRMED_STATUS } },
+        where: { session: currentSessions() },
         include: { session: { select: { sessionIdOnchain: true, date: true, semester: true } } },
         orderBy: { checkedInAt: 'desc' },
       },
@@ -430,7 +453,7 @@ export interface AdminOverview {
 export async function buildAdminOverview(now: number = Date.now()): Promise<AdminOverview> {
   const [sessions, members] = await Promise.all([
     prisma.session.findMany({
-      where: { onchainStatus: CONFIRMED_STATUS },
+      where: currentSessions(),
       select: {
         sessionIdOnchain: true,
         name: true,

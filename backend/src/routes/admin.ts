@@ -6,7 +6,7 @@ import logger from '../lib/logger';
 import { listOfficers } from '../services/officers.service';
 import { buildMemberStats, buildAdminOverview } from '../services/stats.service';
 import { publishSemesterMetadata } from '../services/ipfs.service';
-import { findSessionOr404 } from '../lib/session';
+import { findSessionOr404, currentRegistry } from '../lib/session';
 
 const router = Router();
 
@@ -42,6 +42,8 @@ router.get('/sessions', async (_req: Request, res: Response): Promise<void> => {
     data: sessions.map((s) => ({
       id: s.id,
       sessionId: s.sessionIdOnchain,
+      registryAddress: s.registryAddress,
+      legacy: s.registryAddress !== currentRegistry(),
       name: s.name,
       date: s.date.toISOString(),
       semester: s.semester,
