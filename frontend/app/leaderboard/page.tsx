@@ -10,7 +10,7 @@ import { TrophyIcon } from '@/components/ui/icons';
 import { cn } from '@/lib/cn';
 import { getLeaderboard } from '@/lib/api/members';
 import { queryKeys } from '@/lib/api/queryKeys';
-import { useEmbeddedAddress } from '@/hooks/useProfile';
+import { useMemberAddress } from '@/hooks/useProfile';
 import LoadError from '@/components/shared/LoadError';
 import type { LeaderboardEntry } from '@/types';
 import { CLUB_NAME } from '@/lib/constants';
@@ -200,7 +200,7 @@ function MobileSkeleton() {
 }
 
 export default function LeaderboardPage() {
-  const address = useEmbeddedAddress();
+  const address = useMemberAddress();
   const { data, isLoading, error, refetch } = useQuery({
     queryKey: queryKeys.leaderboard(address),
     queryFn: () => getLeaderboard(address),

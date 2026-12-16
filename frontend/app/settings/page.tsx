@@ -9,7 +9,7 @@ import MemberTopNav from '@/components/shared/MemberTopNav';
 import PageContainer from '@/components/shared/PageContainer';
 import { Avatar, Badge, Button, Input } from '@/components/ui';
 import { CheckIcon, SignOutIcon } from '@/components/ui/icons';
-import { useProfile, useUpdateProfile, useEmbeddedAddress } from '@/hooks/useProfile';
+import { useProfile, useUpdateProfile, useMemberAddress } from '@/hooks/useProfile';
 import { shortenAddress } from '@/lib/address';
 import { AVATAR_COLOR_COUNT, avatarColorByIndex } from '@/lib/tokenArt';
 import { ApiRequestError } from '@/lib/api/client';
@@ -54,7 +54,7 @@ function maskEmail(email: string): string {
 export default function SettingsPage() {
   const { ready, authenticated } = usePrivy();
   const router = useRouter();
-  const address = useEmbeddedAddress();
+  const address = useMemberAddress();
   const { data: profile } = useProfile();
   const updateProfile = useUpdateProfile();
 

@@ -4,7 +4,7 @@ import TokenFan from '@/components/features/marketing/TokenFan';
 import Brand from '@/components/shared/Brand';
 import Footer from '@/components/shared/Footer';
 import PageContainer from '@/components/shared/PageContainer';
-import { APP_NAME, DOC_SECTIONS } from '@/lib/constants';
+import { APP_NAME, DOC_SECTIONS, STANDING_ELIGIBILITY_NOTE } from '@/lib/constants';
 
 // Text between asterisks is italic, e.g. "*Standing*".
 function withEmphasis(text: string) {
@@ -33,6 +33,7 @@ export default function Landing() {
               onchain
             </h1>
             <EnterButton size="lg" />
+            <p className="mt-4 text-sm text-content-secondary">{STANDING_ELIGIBILITY_NOTE}</p>
           </div>
           <TokenFan />
         </PageContainer>

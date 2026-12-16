@@ -6,7 +6,7 @@ import { getMyProfile, updateMyProfile, type ProfilePatch } from '@/lib/api/prof
 import { queryKeys } from '@/lib/api/queryKeys';
 import { requireIdentityToken, retryUnlessForbidden } from '@/lib/api/client';
 import { shortenAddress } from '@/lib/address';
-import { embeddedAddressOf } from '@/lib/identity';
+import { smartWalletAddressOf } from '@/lib/identity';
 
 export function useProfile() {
   const { ready, authenticated, user } = usePrivy();
@@ -29,17 +29,20 @@ export function useUpdateProfile() {
   });
 }
 
-/** The signed-in member's identity wallet. The backend's answer wins once it loads. */
-export function useEmbeddedAddress(): string | undefined {
+/**
+ * The signed-in member's smart wallet address, the same value before and after the
+ * profile loads. The profile's address is only a fallback while Privy has no smart wallet.
+ */
+export function useMemberAddress(): string | undefined {
   const { user } = usePrivy();
   const { data: profile } = useProfile();
-  return profile?.walletAddress ?? embeddedAddressOf(user);
+  return smartWalletAddressOf(user) ?? profile?.walletAddress;
 }
 
 // Never the raw email: chosen username → shortened wallet → generic fallback.
 export function useDisplayName(): string {
   const { data: profile } = useProfile();
-  const address = useEmbeddedAddress();
+  const address = useMemberAddress();
   if (profile?.username) return profile.username;
   if (address) return shortenAddress(address);
   return 'Member';

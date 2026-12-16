@@ -10,8 +10,9 @@ import MobileTabBar from '@/components/shared/MobileTabBar';
 import PageContainer from '@/components/shared/PageContainer';
 import { Avatar, Button, Card, CopyChip } from '@/components/ui';
 import { ExternalLinkIcon, PlusIcon } from '@/components/ui/icons';
-import { useProfile, useEmbeddedAddress, useDisplayName } from '@/hooks/useProfile';
+import { useProfile, useMemberAddress, useDisplayName } from '@/hooks/useProfile';
 import { shortenAddress } from '@/lib/address';
+import { embeddedAddressOf } from '@/lib/identity';
 import { BASESCAN_URL } from '@/lib/constants';
 import FullPageSpinner from '@/components/shared/FullPageSpinner';
 
@@ -21,7 +22,7 @@ const AVATAR_SIZE = 64;
 const EXTERNAL_LINK_ICON_SIZE = 14;
 const BUTTON_ICON_SIZE = 16;
 
-// useEmbeddedAddress falls back to this seed when no wallet is resolved yet, so
+// useMemberAddress falls back to this seed when no wallet is resolved yet, so
 // the avatar stays deterministic instead of flashing a different color.
 const AVATAR_SEED_FALLBACK = 'account';
 
@@ -45,9 +46,9 @@ const EXTERNAL_LINK_CLASSES =
   'inline-flex items-center gap-1.5 text-sm font-medium text-content transition hover:text-content-secondary';
 
 export default function WalletPage() {
-  const { ready, authenticated, unlinkWallet } = usePrivy();
+  const { ready, authenticated, user, unlinkWallet } = usePrivy();
   const router = useRouter();
-  const address = useEmbeddedAddress();
+  const address = useMemberAddress();
   const displayName = useDisplayName();
   const { data: profile } = useProfile();
   const { wallets } = useWallets();
@@ -63,7 +64,8 @@ export default function WalletPage() {
   const externalWallets = wallets.filter((w) => w.walletClientType !== EMBEDDED_WALLET_CLIENT_TYPE);
 
   const onExport = () => {
-    if (address) void exportWallet({ address });
+    const embedded = embeddedAddressOf(user);
+    if (embedded) void exportWallet({ address: embedded });
   };
 
   return (
