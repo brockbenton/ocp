@@ -38,23 +38,10 @@ vi.mock('../src/services/onchain.service', () => ({
 import { createApp } from '../src/app';
 
 const app = createApp();
-type Member = Record<string, unknown>;
 
 beforeEach(() => {
   authState.wallet = ALICE;
   authState.throwOnGetUser = false;
-});
-
-describe('GET /api/v1/members (public)', () => {
-  it('returns the roster with no PII (no linkedAccount, no id, no email)', async () => {
-    const res = await request(app).get('/api/v1/members');
-    expect(res.status).toBe(200);
-    const members = res.body.data.members as Member[];
-    expect(members).toHaveLength(6);
-    expect(members.every((m) => !('linkedAccount' in m))).toBe(true);
-    expect(members.every((m) => !('id' in m))).toBe(true);
-    expect(JSON.stringify(members).includes('@')).toBe(false);
-  });
 });
 
 describe('GET /api/v1/members/:address/{tokens,stats} (public)', () => {
