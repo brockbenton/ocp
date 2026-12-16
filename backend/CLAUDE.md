@@ -2,7 +2,7 @@
 
 ## Club DAO
 
-The backend still targets the legacy attendance contract and is not yet on the new `AttendanceRegistry`. The design is in `../README.md` and the contract rules in `../smart-contract/CLAUDE.md`. Voting power is called **Standing**.
+The backend targets the new `AttendanceRegistry` (`CONTRACT_ADDRESS`). Officers create, close and confirm sessions on-chain from their own wallets; the backend only reads sessions, signs QR codes and relays mints. Some legacy tables (tiers, badges, founding members) are still being removed. The design is in `../README.md` and the contract rules in `../smart-contract/CLAUDE.md`. Voting power is called **Standing**.
 
 ## Stack
 - **Node.js** + **Express** + **TypeScript** (strict)
@@ -17,7 +17,7 @@ The backend still targets the legacy attendance contract and is not yet on the n
 backend/
   src/
     routes/             # Express routers, one file per domain
-      sessions.ts       # Session CRUD + QR generation
+      sessions.ts       # Session reads (from the registry) + QR generation
       check-in.ts       # Check-in verification + relay queue
       members.ts        # Member stats + token history
       admin.ts          # Admin dashboard endpoints
@@ -62,8 +62,8 @@ backend/
   each request (no role cache). `test/officer.access.test.ts` fails if a new session or
   admin route is not covered.
 - `req.user` is typed as `{ privyUserId: string, walletAddress: string }`
-- `walletAddress` is always the Privy **embedded** wallet (`services/identity.service.ts`);
-  never `user.wallet`, which can be a linked external wallet
+- `walletAddress` is always the user's Coinbase **Smart Wallet** (`services/identity.service.ts`),
+  which may not be deployed yet; never `user.wallet` or the embedded owner key
 
 ## QR Payload Spec
 ```ts
@@ -73,7 +73,7 @@ type QRPayload = {
   expiresAt: number;   // Unix timestamp ms (issuedAt + QR_TTL_MS)
   nonce: string;       // random uuid, single-use
 }
-// Signed with ADMIN_SIGNER_PRIVATE_KEY as EIP-712 `CheckInQR`
+// Signed with QR_SIGNER_PRIVATE_KEY as EIP-712 `CheckInQR`
 // Encoded as base64 JSON for QR code
 ```
 
@@ -81,6 +81,8 @@ type QRPayload = {
 Both signatures are EIP-712 with domain `{name: 'OCP Check-In', version: '1', chainId,
 verifyingContract: CONTRACT_ADDRESS}` (`src/lib/typedData.ts`, mirrored in
 `frontend/lib/typedData.ts`). The member signs `CheckIn{sessionId, member, signedAt}`.
+Verify with `publicClient.verifyTypedData` (ERC-1271 / ERC-6492), never ecrecover: the signer is
+a smart wallet. An RPC failure is a `503`.
 
 ## Session identity
 A session is identified by `(registryAddress, sessionIdOnchain)`. Look sessions up only with
@@ -118,7 +120,7 @@ DATABASE_URL
 ALCHEMY_API_KEY
 CONTRACT_ADDRESS
 RELAY_PRIVATE_KEY          # Wallet with RELAY_ROLE
-ADMIN_SIGNER_PRIVATE_KEY   # Wallet with ADMIN_ROLE; signs QR payloads
+QR_SIGNER_PRIVATE_KEY      # Signs QR payloads only; must hold no role on the registry
 PRIVY_APP_ID
 PRIVY_APP_SECRET
 CORS_ORIGINS               # Comma-separated frontend origins allowed by CORS

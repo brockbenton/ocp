@@ -4,35 +4,31 @@ import prisma from '../lib/prisma';
 import logger from '../lib/logger';
 
 /**
- * The user's Privy embedded Ethereum wallets, lowercase, lowest HD index first.
- * Linked external wallets (MetaMask and the like) are never identities.
+ * The user's Coinbase Smart Wallet addresses, lowercase, in the order Privy lists them.
+ * The identity is the smart wallet, never its embedded owner key or a linked external
+ * wallet (#74). The wallet may not be deployed yet; its address is already final.
  */
-export function embeddedWalletsOf(user: Pick<User, 'linkedAccounts'>): string[] {
-  return (user.linkedAccounts ?? [])
-    .flatMap((account) => {
-      if (account.type !== 'wallet') return [];
-      const embedded = account.walletClientType === 'privy' || account.connectorType === 'embedded';
-      const ethereum = !account.chainType || account.chainType === 'ethereum';
-      if (!embedded || !ethereum || account.imported) return [];
-      return [{ address: account.address.toLowerCase(), index: account.hdWalletIndex ?? 0 }];
-    })
-    .sort((a, b) => a.index - b.index)
-    .map((wallet) => wallet.address);
+export function smartWalletsOf(user: Pick<User, 'linkedAccounts'>): string[] {
+  return (user.linkedAccounts ?? []).flatMap((account) =>
+    account.type === 'smart_wallet' && account.smartWalletType === 'coinbase_smart_wallet'
+      ? [account.address.toLowerCase()]
+      : [],
+  );
 }
 
 /**
- * The wallet that identifies this user: the embedded wallet already stored on their
- * member record, otherwise their primary embedded wallet. Null when they have none.
+ * The wallet that identifies this user: the smart wallet already pinned on their member
+ * record, otherwise their first smart wallet. Null when they have none.
  */
 export async function resolveIdentity(user: Pick<User, 'id' | 'linkedAccounts'>): Promise<string | null> {
-  const embedded = embeddedWalletsOf(user);
-  if (embedded.length === 0) return null;
+  const wallets = smartWalletsOf(user);
+  if (wallets.length === 0) return null;
 
   const member = await prisma.member.findUnique({
     where: { privyUserId: user.id },
     select: { walletAddress: true },
   });
-  return member && embedded.includes(member.walletAddress) ? member.walletAddress : embedded[0];
+  return member && wallets.includes(member.walletAddress) ? member.walletAddress : wallets[0];
 }
 
 /**

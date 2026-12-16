@@ -1,4 +1,4 @@
-import { getAddress, parseEther } from 'viem';
+import { BaseError, ContractFunctionRevertedError, getAddress, parseEther } from 'viem';
 import { mintOnChain, getRelayBalanceWei, relayAddress } from '../services/relay.service';
 import { tokenBalanceOnChain } from '../services/onchain.service';
 import prisma from '../lib/prisma';
@@ -86,6 +86,17 @@ export async function reconcileFailedMint(data: MintJobData): Promise<void> {
     .catch((e: Error) => logger.error({ msg: 'Failed to update checkIn status', checkInId, err: e.message }));
 }
 
+/** Reverts that retrying cannot fix: the session closed, filled up or never existed. */
+const PERMANENT_REVERTS = new Set(['SessionNotOpen', 'SessionDoesNotExist', 'SessionFull', 'InvalidRecipient', 'AlreadyCheckedIn']);
+const PAUSE_RECHECK_MS = 60_000;
+
+/** The registry's custom error name behind a failed mint, if the revert carried one. */
+export function revertName(err: unknown): string | undefined {
+  if (!(err instanceof BaseError)) return undefined;
+  const revert = err.walk((e) => e instanceof ContractFunctionRevertedError);
+  return revert instanceof ContractFunctionRevertedError ? revert.data?.errorName : undefined;
+}
+
 interface Retry {
   attempts: number;
   notBefore: number;
@@ -126,6 +137,20 @@ export async function processPendingMints(retries: Map<string, Retry>): Promise<
       await runMintJob(data);
       retries.delete(row.id);
     } catch (err) {
+      const reverted = revertName(err);
+      if (reverted === 'MintingIsPaused') {
+        // Officers paused minting. The check-in stays queued; it is not a failed attempt.
+        logger.warn({ msg: 'Minting is paused, check-in stays pending', checkInId: row.id });
+        retries.set(row.id, { attempts: retries.get(row.id)?.attempts ?? 0, notBefore: Date.now() + PAUSE_RECHECK_MS });
+        continue;
+      }
+      if (reverted && PERMANENT_REVERTS.has(reverted)) {
+        // AlreadyCheckedIn reconciles to CONFIRMED, the rest to FAILED; neither is retried.
+        logger.warn({ msg: 'Mint rejected by the registry', checkInId: row.id, reason: reverted });
+        retries.delete(row.id);
+        await reconcileFailedMint(data);
+        continue;
+      }
       const attempts = (retries.get(row.id)?.attempts ?? 0) + 1;
       logger.error({ msg: 'Mint job failed', checkInId: row.id, attempts, err: (err as Error).message });
       if (attempts >= MAX_ATTEMPTS) {

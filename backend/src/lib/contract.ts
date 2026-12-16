@@ -20,18 +20,13 @@ export const relayAccount = privateKeyToAccount(
   process.env.RELAY_PRIVATE_KEY as `0x${string}`,
 );
 
-export const adminAccount = privateKeyToAccount(
-  process.env.ADMIN_SIGNER_PRIVATE_KEY as `0x${string}`,
+/** Signs QR payloads only. Holds no role on the registry (SECURITY.md §2). */
+export const qrSignerAccount = privateKeyToAccount(
+  process.env.QR_SIGNER_PRIVATE_KEY as `0x${string}`,
 );
 
 export const relayWalletClient = createWalletClient({
   account: relayAccount,
-  chain,
-  transport: http(rpcUrl),
-});
-
-export const adminWalletClient = createWalletClient({
-  account: adminAccount,
   chain,
   transport: http(rpcUrl),
 });

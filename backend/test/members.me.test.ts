@@ -14,7 +14,7 @@ vi.mock('@privy-io/server-auth', () => ({
     async getUser() {
       return {
         id: `did:privy:${authState.wallet}`,
-        linkedAccounts: [{ type: 'wallet', walletClientType: 'privy', address: authState.wallet }],
+        linkedAccounts: [{ type: 'smart_wallet', smartWalletType: 'coinbase_smart_wallet', address: authState.wallet }],
       };
     }
     async getUsers() {
