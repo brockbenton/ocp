@@ -13,7 +13,7 @@ import { queryKeys } from '@/lib/api/queryKeys';
 import { requireIdentityToken, retryUnlessForbidden } from '@/lib/api/client';
 import { SessionWithCount, Attendee } from '@/types';
 import CreateSessionForm from '@/components/features/admin/CreateSessionForm';
-import CloseSessionButton from '@/components/features/admin/CloseSessionButton';
+import SessionSignOffButtons from '@/components/features/admin/SessionSignOffButtons';
 
 export default function AdminSessionsPage() {
   const { authenticated } = usePrivy();
@@ -55,7 +55,7 @@ export default function AdminSessionsPage() {
 
   return (
     <div className="space-y-10">
-      <AdminPageHeader title="Sessions" caption="Create meetings and see who checked in" />
+      <AdminPageHeader title="Sessions" caption="Create meetings, then close and confirm them from your wallet" />
 
       <CreateSessionForm
         onSuccess={() => queryClient.invalidateQueries({ queryKey: queryKeys.adminSessions() })}
@@ -102,7 +102,7 @@ export default function AdminSessionsPage() {
                         </td>
                         <td className="px-4 py-3 text-right">
                           <div className="flex items-center justify-end gap-3">
-                            {session.onchainStatus === 'CONFIRMED' && !session.closedAt && (
+                            {!session.legacy && session.signOffStatus === 'OPEN' && (
                               <Link
                                 href={`/admin/sessions/${encodeURIComponent(session.sessionId)}/qr`}
                                 className="text-cyan hover:text-content text-xs font-medium"
@@ -110,19 +110,25 @@ export default function AdminSessionsPage() {
                                 QR
                               </Link>
                             )}
-                            {session.onchainStatus === 'CONFIRMED' && (
-                              <button
-                                onClick={() => exportSessionCSV(session.sessionId)}
-                                disabled={downloadingSessionId === session.sessionId}
-                                className="text-cyan hover:text-content text-xs font-medium disabled:opacity-50"
-                              >
-                                {downloadingSessionId === session.sessionId ? '…' : 'CSV'}
-                              </button>
-                            )}
-                            {session.onchainStatus === 'CONFIRMED' && !session.closedAt && (
-                              <CloseSessionButton
+                            <button
+                              onClick={() => exportSessionCSV(session.sessionId)}
+                              disabled={downloadingSessionId === session.sessionId}
+                              className="text-cyan hover:text-content text-xs font-medium disabled:opacity-50"
+                            >
+                              {downloadingSessionId === session.sessionId ? '…' : 'CSV'}
+                            </button>
+                            {!session.legacy && session.signOffStatus === 'OPEN' && (
+                              <SessionSignOffButtons
                                 sessionId={session.sessionId}
                                 sessionName={session.name}
+                                actions={['closeSession']}
+                              />
+                            )}
+                            {!session.legacy && session.signOffStatus === 'PENDING' && (
+                              <SessionSignOffButtons
+                                sessionId={session.sessionId}
+                                sessionName={session.name}
+                                actions={['confirmSession', 'rejectSession']}
                               />
                             )}
                             <button
@@ -176,33 +182,18 @@ interface SessionStatusBadgeProps {
   session: SessionWithCount;
 }
 
+const BADGES = {
+  OPEN: { label: 'Open', className: 'bg-status-pos-bg text-status-pos' },
+  PENDING: { label: 'Needs confirmation', className: 'bg-status-warn-bg text-status-warn' },
+  CONFIRMED: { label: 'Confirmed', className: 'bg-status-info-bg text-cyan' },
+  REJECTED: { label: 'Rejected', className: 'bg-status-neg-bg text-status-neg' },
+} as const;
+
 function SessionStatusBadge({ session }: SessionStatusBadgeProps) {
-  if (session.closedAt) {
-    return (
-      <span className="inline-flex items-center px-2 py-0.5 rounded text-xs font-medium bg-raised text-content-secondary">
-        Closed
-      </span>
-    );
-  }
-  if (session.onchainStatus === 'CONFIRMED') {
-    return (
-      <span className="inline-flex items-center px-2 py-0.5 rounded text-xs font-medium bg-status-pos-bg text-status-pos">
-        Active
-      </span>
-    );
-  }
-  if (session.onchainStatus === 'FAILED') {
-    return (
-      <span className="inline-flex items-center px-2 py-0.5 rounded text-xs font-medium bg-status-neg-bg text-status-neg">
-        Failed
-      </span>
-    );
-  }
-  return (
-    <span className="inline-flex items-center px-2 py-0.5 rounded text-xs font-medium bg-status-warn-bg text-status-warn">
-      Pending
-    </span>
-  );
+  const { label, className } = session.legacy
+    ? { label: 'Legacy', className: 'bg-raised text-content-secondary' }
+    : BADGES[session.signOffStatus];
+  return <span className={`inline-flex items-center px-2 py-0.5 rounded text-xs font-medium ${className}`}>{label}</span>;
 }
 
 interface AttendeeListProps {

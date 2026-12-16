@@ -31,24 +31,16 @@ export const CHECK_IN_TYPES = {
   ],
 } as const;
 
-/** JSON-RPC signers (eth_signTypedData_v4) need the domain's own type spelled out. */
-const EIP712_DOMAIN_TYPE = [
-  { name: 'name', type: 'string' },
-  { name: 'version', type: 'string' },
-  { name: 'chainId', type: 'uint256' },
-  { name: 'verifyingContract', type: 'address' },
-];
-
-/** What a member signs to check in: this session, their wallet, this chain and registry. */
-export function checkInTypedData(
+/** The same check-in message for a viem account (a smart wallet signs this form). */
+export function checkInSignRequest(
   chainId: number,
   registry: `0x${string}`,
-  message: { sessionId: string; member: string; signedAt: number },
+  message: { sessionId: string; member: `0x${string}`; signedAt: number },
 ) {
   return {
     domain: checkInDomain(chainId, registry),
-    types: { EIP712Domain: EIP712_DOMAIN_TYPE, CheckIn: [...CHECK_IN_TYPES.CheckIn] },
-    primaryType: 'CheckIn',
-    message,
+    types: { CheckIn: CHECK_IN_TYPES.CheckIn },
+    primaryType: 'CheckIn' as const,
+    message: { sessionId: BigInt(message.sessionId), member: message.member, signedAt: BigInt(message.signedAt) },
   };
 }

@@ -8,7 +8,7 @@ See `../README.md` for the design. Voting power is called **Standing**.
 - **Next.js 14** (App Router, `app/` directory)
 - **TypeScript** — strict mode, no `any`
 - **Tailwind CSS** — UI primitives live in `components/ui/`
-- **Privy** (`@privy-io/react-auth`) — wallet connection, social login, embedded wallets
+- **Privy** (`@privy-io/react-auth`) — wallet connection, social login, Coinbase Smart Wallets (`SmartWalletsProvider`); officers send registry calls from their smart wallet, never through the backend
 - **viem** — chain definitions and typed addresses
 - **TanStack Query** (`@tanstack/react-query`) — all async data fetching and caching
 

@@ -1,6 +1,7 @@
 'use client';
 
 import { PrivyProvider } from '@privy-io/react-auth';
+import { SmartWalletsProvider } from '@privy-io/react-auth/smart-wallets';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { CHAIN } from '@/lib/constants';
 
@@ -40,7 +41,8 @@ export default function AppProviders({ children }: AppProvidersProps) {
           loginMethods: ['email', 'google', 'passkey'],
         }}
       >
-        {children}
+        {/* Coinbase Smart Wallets and the CDP paymaster are configured in the Privy dashboard. */}
+        <SmartWalletsProvider>{children}</SmartWalletsProvider>
       </PrivyProvider>
     </QueryClientProvider>
   );

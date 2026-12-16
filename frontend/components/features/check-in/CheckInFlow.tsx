@@ -1,7 +1,8 @@
 'use client';
 
 import { useState, useCallback } from 'react';
-import { useSignTypedData, getIdentityToken } from '@privy-io/react-auth';
+import { getIdentityToken, useLinkAccount } from '@privy-io/react-auth';
+import { useSmartWallets } from '@privy-io/react-auth/smart-wallets';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import dynamic from 'next/dynamic';
 import Link from 'next/link';
@@ -9,18 +10,18 @@ import { submitCheckIn } from '@/lib/api/check-in';
 import { getMemberVault } from '@/lib/api/members';
 import { queryKeys } from '@/lib/api/queryKeys';
 import { ApiRequestError } from '@/lib/api/client';
-import { useEmbeddedAddress } from '@/hooks/useProfile';
+import { useWalletAddress } from '@/hooks/useProfile';
 import { CheckInResponse, VaultToken } from '@/types';
 import { QrIcon, CheckIcon, ClockIcon, CloseIcon, type IconProps } from '@/components/ui/icons';
 import { TOKEN_COLORS, colorNameForTopic, inkOn } from '@/lib/tokenArt';
 import { CLUB_NAME, CHAIN, CONTRACT_ADDRESS } from '@/lib/constants';
-import { checkInTypedData } from '@/lib/typedData';
+import { checkInSignRequest } from '@/lib/typedData';
 
 // QrScanner accesses browser APIs — load client-side only
 const QrScanner = dynamic(() => import('./QrScanner'), { ssr: false });
 
 type CheckInStep = 'scan' | 'signing' | 'submitting' | 'success' | 'error';
-type ErrorVariant = 'already-in' | 'closed' | 'invalid';
+type ErrorVariant = 'already-in' | 'closed' | 'invalid' | 'verify-email';
 
 const VAULT_HREF = '/vault';
 
@@ -33,7 +34,7 @@ const PRIVY_CAPTION = 'Secured by Privy · gas-free mint';
 const OPEN_SCANNER_LABEL = 'Open scanner';
 
 const SIGNING_TITLE = 'Waiting for signature…';
-const SIGNING_SUB = 'Approve the request in the Privy popup.';
+const SIGNING_SUB = 'Approve the request in your wallet.';
 const SUBMITTING_TITLE = 'Minting your token…';
 const SUBMITTING_SUB = 'Queuing your attendance token onchain.';
 
@@ -91,6 +92,13 @@ const ERROR_VARIANT_CONFIG: Record<ErrorVariant, ErrorVariantConfig> = {
     ctaLabel: 'Scan again',
     href: null,
   },
+  'verify-email': {
+    Icon: ClockIcon,
+    tileClass: 'bg-status-warn-bg text-status-warn',
+    title: 'Verify your school email',
+    ctaLabel: 'Verify school email',
+    href: null,
+  },
   invalid: {
     Icon: CloseIcon,
     tileClass: 'bg-status-neg-bg text-status-neg',
@@ -105,7 +113,8 @@ interface CheckInFlowProps {
 }
 
 export default function CheckInFlow({ onRestart }: CheckInFlowProps) {
-  const { signTypedData } = useSignTypedData();
+  const { client: smartWallet } = useSmartWallets();
+  const { linkEmail } = useLinkAccount({ onSuccess: () => onRestart() });
 
   const [step, setStep] = useState<CheckInStep>('scan');
   const [scannerOpen, setScannerOpen] = useState(false);
@@ -116,7 +125,7 @@ export default function CheckInFlow({ onRestart }: CheckInFlowProps) {
   // The check-in row exists the moment the API returns, so the vault is the
   // source for what was actually minted — name, date and meeting number.
   // It re-polls while the mint is still PENDING so the chip flips on confirm.
-  const address = useEmbeddedAddress();
+  const address = useWalletAddress();
   const { data: vault } = useQuery({
     queryKey: queryKeys.memberVault(address ?? ''),
     queryFn: () => getMemberVault(address!),
@@ -130,9 +139,9 @@ export default function CheckInFlow({ onRestart }: CheckInFlowProps) {
 
   const { mutate: processCheckIn } = useMutation({
     mutationFn: async (qrPayload: string) => {
-      // 1. The member's identity is their embedded wallet
-      if (!address) {
-        throw new Error('No wallet linked to your account. Please sign out and sign in again.');
+      // 1. The member's identity is their smart wallet, which may not be deployed yet
+      if (!address || !smartWallet) {
+        throw new Error('Your wallet is still being set up. Try again in a moment.');
       }
 
       // 2. Get the identity token for backend auth
@@ -159,10 +168,13 @@ export default function CheckInFlow({ onRestart }: CheckInFlowProps) {
       setStep('signing');
       const signedAt = Date.now();
 
-      const { signature } = await signTypedData(
-        checkInTypedData(CHAIN.id, CONTRACT_ADDRESS, { sessionId, member: address, signedAt }),
+      // The smart wallet signs, so the backend checks it on-chain (ERC-1271, or ERC-6492 while undeployed).
+      const signature = await smartWallet.signTypedData(
         {
-          address,
+          account: smartWallet.account,
+          ...checkInSignRequest(CHAIN.id, CONTRACT_ADDRESS, { sessionId, member: address as `0x${string}`, signedAt }),
+        },
+        {
           uiOptions: {
             title: 'Confirm Check-In',
             description: `Sign to confirm attendance for session ${sessionId}`,
@@ -175,7 +187,7 @@ export default function CheckInFlow({ onRestart }: CheckInFlowProps) {
       setStep('submitting');
       return submitCheckIn({
         qrPayload,
-        memberSignature: signature as `0x${string}`,
+        memberSignature: signature,
         signedAt,
         token,
       });
@@ -195,9 +207,29 @@ export default function CheckInFlow({ onRestart }: CheckInFlowProps) {
             setErrorMessage('This QR code is invalid or has expired. Ask the admin to regenerate it.');
             setErrorVariant('invalid');
             break;
-          case 'SESSION_CLOSED':
-            setErrorMessage('This session is already closed.');
+          case 'SESSION_NOT_OPEN':
+            setErrorMessage('This session is not open for check-in.');
             setErrorVariant('closed');
+            break;
+          case 'EMAIL_NOT_VERIFIED':
+            setErrorMessage('Only students with a verified colorado.edu email can earn attendance tokens. Verify yours to check in.');
+            setErrorVariant('verify-email');
+            break;
+          case 'EMAIL_CHANGED':
+            setErrorMessage('The school email on this account changed. Sign out and back in with the one you first verified.');
+            setErrorVariant('invalid');
+            break;
+          case 'EMAIL_ALREADY_USED':
+            setErrorMessage('That school email already belongs to another OCP account.');
+            setErrorVariant('invalid');
+            break;
+          case 'CHAIN_UNAVAILABLE':
+            setErrorMessage('We could not reach the chain to verify your signature. Try again in a moment.');
+            setErrorVariant('invalid');
+            break;
+          case 'INVALID_SIGNATURE':
+            setErrorMessage('Your wallet signature could not be verified. Try again.');
+            setErrorVariant('invalid');
             break;
           case 'STALE_SIGNATURE':
             setErrorMessage('Your signature timed out. Please try again.');
@@ -396,7 +428,15 @@ export default function CheckInFlow({ onRestart }: CheckInFlowProps) {
         {variant.title}
       </h2>
       <p className="mt-2 max-w-[280px] text-sm leading-[21px] text-content-secondary">{errorMessage}</p>
-      {variant.href ? (
+      {errorVariant === 'verify-email' ? (
+        <button
+          type="button"
+          onClick={() => linkEmail()}
+          className="mt-6 flex h-12 w-full items-center justify-center rounded bg-green text-[15px] font-medium text-canvas transition-colors hover:bg-green-dim"
+        >
+          {variant.ctaLabel}
+        </button>
+      ) : variant.href ? (
         <Link
           href={variant.href}
           className="mt-6 flex h-12 w-full items-center justify-center rounded bg-green text-[15px] font-medium text-canvas transition-colors hover:bg-green-dim"
