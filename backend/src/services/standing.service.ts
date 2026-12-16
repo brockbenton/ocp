@@ -11,8 +11,9 @@ export const STANDING_DECIMALS = 18;
 // only moves when a session is confirmed or as it decays, so a short delay is harmless.
 const CACHE_TTL_MS = 30_000;
 const CACHE_MAX_ENTRIES = 2_000;
-// Parallel eth_calls per batch: enough to be quick, few enough not to trip RPC limits.
-const READ_CONCURRENCY = 8;
+// Accounts per Multicall3 request. A read costs roughly (confirmed sessions x ~10k gas), so
+// 25 accounts stay far under an RPC's eth_call gas cap for hundreds of sessions.
+const MULTICALL_CHUNK = 25;
 
 const cache = new Map<string, { expiresAt: number; value: Promise<bigint> }>();
 
@@ -44,13 +45,38 @@ export function standingOf(address: string, now: number = Date.now()): Promise<b
   return value;
 }
 
-/** Standing for many accounts, a few reads at a time. Rejects if any read fails. */
-export async function standingsOf(addresses: string[]): Promise<Map<string, bigint>> {
+/**
+ * Standing for many accounts. Uncached accounts are read through Multicall3, a chunk per
+ * RPC request instead of one request each. Every read still walks all confirmed sessions
+ * on-chain, so chunks stay small enough to sit well inside the node's eth_call gas cap.
+ * Rejects if any read fails.
+ */
+export async function standingsOf(addresses: string[], now: number = Date.now()): Promise<Map<string, bigint>> {
   const result = new Map<string, bigint>();
-  for (let i = 0; i < addresses.length; i += READ_CONCURRENCY) {
-    const batch = addresses.slice(i, i + READ_CONCURRENCY);
-    const values = await Promise.all(batch.map((a) => standingOf(a)));
-    batch.forEach((a, j) => result.set(a.toLowerCase(), values[j]));
+  const missing: string[] = [];
+  for (const address of addresses) {
+    const hit = cache.get(address.toLowerCase());
+    if (hit && hit.expiresAt > now) result.set(address.toLowerCase(), await hit.value);
+    else missing.push(address);
+  }
+
+  for (let i = 0; i < missing.length; i += MULTICALL_CHUNK) {
+    const chunk = missing.slice(i, i + MULTICALL_CHUNK);
+    const values = await publicClient.multicall({
+      allowFailure: false,
+      contracts: chunk.map((a) => ({
+        address: contractAddress,
+        abi: ATTENDANCE_ABI,
+        functionName: 'standingOf' as const,
+        args: [getAddress(a)] as const,
+      })),
+    });
+    chunk.forEach((a, j) => {
+      const key = a.toLowerCase();
+      result.set(key, values[j]);
+      if (cache.size >= CACHE_MAX_ENTRIES) cache.delete(cache.keys().next().value as string);
+      cache.set(key, { expiresAt: now + CACHE_TTL_MS, value: Promise.resolve(values[j]) });
+    });
   }
   return result;
 }
