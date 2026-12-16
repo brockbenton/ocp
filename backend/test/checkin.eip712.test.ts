@@ -52,7 +52,7 @@ vi.mock('../src/services/onchain.service', () => ({
   tokenBalanceOnChain: async () => 0n,
   readSessionOnChain: async () =>
     registry.exists
-      ? { date: new Date('2026-11-20T18:00:00Z'), name: 'Binding', semester: 'Fall 2026', maxAttendees: 100, minted: 0, open: registry.open }
+      ? { date: new Date('2026-11-20T18:00:00Z'), name: 'Binding', semester: 'Fall 2026', maxAttendees: 100, minted: 0, open: registry.open, signOff: registry.open ? 'OPEN' : 'PENDING' }
       : null,
 }));
 
