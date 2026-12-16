@@ -5,6 +5,7 @@ export const dynamic = 'force-dynamic';
 import { usePrivy } from '@privy-io/react-auth';
 import { useQuery } from '@tanstack/react-query';
 import AdminPageHeader from '@/components/features/admin/AdminPageHeader';
+import PauseControls from '@/components/features/admin/PauseControls';
 import { getAdminOverview } from '@/lib/api/admin';
 import { queryKeys } from '@/lib/api/queryKeys';
 import { AdminOverview, OverviewSessionPoint } from '@/types';
@@ -28,6 +29,8 @@ export default function AdminOverviewPage() {
         title="Overview"
         caption={data?.currentSemester ? `Current semester: ${data.currentSemester}` : 'Club attendance at a glance'}
       />
+
+      <PauseControls />
 
       {isLoading ? (
         <OverviewSkeleton />

@@ -1,20 +1,10 @@
 'use client';
 
 import { useState } from 'react';
-import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { closeSession } from '@/lib/api/admin';
+import { useQueryClient } from '@tanstack/react-query';
+import { useRegistryWrite } from '@/hooks/useRegistryWrite';
+import { describeContractError } from '@/lib/contractErrors';
 import { queryKeys } from '@/lib/api/queryKeys';
-import { requireIdentityToken, ApiRequestError } from '@/lib/api/client';
-
-function closeErrorMessage(error: unknown): string {
-  if (error instanceof ApiRequestError) {
-    if (error.code === 'CHAIN_ERROR') {
-      return 'The on-chain close was not confirmed. If the session still shows as open, try again.';
-    }
-    return error.message;
-  }
-  return 'Could not confirm the close. Check your connection; if the session still shows as open, try again.';
-}
 
 interface CloseSessionButtonProps {
   sessionId: string;
@@ -27,22 +17,23 @@ export default function CloseSessionButton({ sessionId, sessionName }: CloseSess
 
   const refreshSessions = () =>
     Promise.all([
-      queryClient.invalidateQueries({ queryKey: queryKeys.adminSessions() }),
+      queryClient.invalidateQueries({ queryKey: queryKeys.meetings() }),
       queryClient.invalidateQueries({ queryKey: queryKeys.session(sessionId) }),
     ]);
 
-  const { mutate, isPending, error, reset } = useMutation({
-    mutationFn: async () => {
-      const token = await requireIdentityToken();
-      return closeSession(sessionId, token);
-    },
-    onSuccess: refreshSessions,
-    onError: () => {
-      setConfirming(false);
-      // The session may have changed even though the request failed, so reload the truth.
-      void refreshSessions();
-    },
-  });
+  const { mutate, isPending, error, reset } = useRegistryWrite();
+  const close = () =>
+    mutate(
+      { functionName: 'closeSession', args: [BigInt(sessionId)] },
+      {
+        onSuccess: refreshSessions,
+        onError: () => {
+          setConfirming(false);
+          // The meeting may have changed even though the call failed, so reload the truth.
+          void refreshSessions();
+        },
+      },
+    );
 
   if (isPending) {
     return <span className="text-content-secondary text-xs">Closing&hellip;</span>;
@@ -51,9 +42,9 @@ export default function CloseSessionButton({ sessionId, sessionName }: CloseSess
   if (confirming) {
     return (
       <span role="group" aria-label={`Close ${sessionName}`} className="flex items-center gap-2 text-xs">
-        <span className="text-content-secondary">Close for good?</span>
-        <button type="button" onClick={() => mutate()} className="text-status-neg font-medium">
-          Yes, close
+        <span className="text-content-secondary">End meeting? A second officer must then confirm it.</span>
+        <button type="button" onClick={close} className="text-status-neg font-medium">
+          Yes, end
         </button>
         <button
           type="button"
@@ -70,7 +61,7 @@ export default function CloseSessionButton({ sessionId, sessionName }: CloseSess
     <span className="flex items-center gap-2">
       {error && (
         <span role="alert" className="text-status-neg text-xs max-w-[220px] text-left">
-          {closeErrorMessage(error)}
+          {describeContractError(error)}
         </span>
       )}
       <button
@@ -81,7 +72,7 @@ export default function CloseSessionButton({ sessionId, sessionName }: CloseSess
         }}
         className="text-status-neg text-xs font-medium"
       >
-        Close
+        End meeting
       </button>
     </span>
   );

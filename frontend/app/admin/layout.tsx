@@ -13,7 +13,8 @@ import { useAdminMe } from '@/hooks/useAdminMe';
 
 const NAV = [
   { href: '/admin', label: 'Overview', exact: true },
-  { href: '/admin/sessions', label: 'Sessions', exact: false },
+  { href: '/admin/sessions', label: 'Meetings', exact: false },
+  { href: '/admin/review', label: 'Review', exact: false },
   { href: '/admin/members', label: 'Members', exact: false },
   { href: '/admin/roles', label: 'Roles', exact: false },
 ];

@@ -7,11 +7,12 @@ import { usePrivy } from '@privy-io/react-auth';
 import { useQuery, useQueryClient, useMutation } from '@tanstack/react-query';
 import AdminPageHeader from '@/components/features/admin/AdminPageHeader';
 import Link from 'next/link';
-import { listAdminSessions, getSessionAttendees, downloadSessionCSV } from '@/lib/api/admin';
+import { getSessionAttendees, downloadSessionCSV } from '@/lib/api/admin';
+import { listMeetings, type Meeting } from '@/lib/api/sessions';
 
 import { queryKeys } from '@/lib/api/queryKeys';
 import { requireIdentityToken, retryUnlessForbidden } from '@/lib/api/client';
-import { SessionWithCount, Attendee } from '@/types';
+import { Attendee } from '@/types';
 import CreateSessionForm from '@/components/features/admin/CreateSessionForm';
 import CloseSessionButton from '@/components/features/admin/CloseSessionButton';
 
@@ -35,10 +36,10 @@ export default function AdminSessionsPage() {
     isLoading,
     error,
   } = useQuery({
-    queryKey: queryKeys.adminSessions(),
+    queryKey: queryKeys.meetings(),
     queryFn: async () => {
       const token = await requireIdentityToken();
-      return listAdminSessions(token);
+      return listMeetings(token);
     },
     enabled: authenticated,
     retry: retryUnlessForbidden,
@@ -55,14 +56,14 @@ export default function AdminSessionsPage() {
 
   return (
     <div className="space-y-10">
-      <AdminPageHeader title="Sessions" caption="Create meetings and see who checked in" />
+      <AdminPageHeader title="Meetings" caption="Start a meeting, show its QR, then end it for a second officer to confirm" />
 
       <CreateSessionForm
-        onSuccess={() => queryClient.invalidateQueries({ queryKey: queryKeys.adminSessions() })}
+        onSuccess={() => queryClient.invalidateQueries({ queryKey: queryKeys.meetings() })}
       />
 
         <section>
-          <h2 className="text-base font-medium text-content mb-4">All Sessions</h2>
+          <h2 className="text-base font-medium text-content mb-4">All meetings</h2>
 
           {isLoading ? (
             <div className="flex justify-center py-12">
@@ -70,10 +71,10 @@ export default function AdminSessionsPage() {
             </div>
           ) : error ? (
             <p className="text-status-neg text-sm text-center py-12">
-              {error instanceof Error ? error.message : 'Failed to load sessions.'}
+              {error instanceof Error ? error.message : 'Failed to load meetings.'}
             </p>
           ) : !sessions?.length ? (
-            <p className="text-content-secondary text-sm text-center py-12">No sessions yet.</p>
+            <p className="text-content-secondary text-sm text-center py-12">No meetings yet.</p>
           ) : (
             <div className="overflow-x-auto rounded-xl border border-line">
               <table className="w-full text-sm">
@@ -89,7 +90,7 @@ export default function AdminSessionsPage() {
                 </thead>
                 <tbody className="divide-y divide-line">
                   {sessions.map((session) => (
-                    <Fragment key={session.id}>
+                    <Fragment key={session.sessionId}>
                       <tr className="bg-surface hover:bg-raised">
                         <td className="px-4 py-3 font-medium text-content">{session.name}</td>
                         <td className="px-4 py-3 text-content-secondary">{formatDate(session.date)}</td>
@@ -98,11 +99,11 @@ export default function AdminSessionsPage() {
                           <SessionStatusBadge session={session} />
                         </td>
                         <td className="px-4 py-3 text-right text-content">
-                          {session.attendeeCount}
+                          {session.attendeeCount} / {session.maxAttendees}
                         </td>
                         <td className="px-4 py-3 text-right">
                           <div className="flex items-center justify-end gap-3">
-                            {session.onchainStatus === 'CONFIRMED' && !session.closedAt && (
+                            {session.state === 'open' && (
                               <Link
                                 href={`/admin/sessions/${encodeURIComponent(session.sessionId)}/qr`}
                                 className="text-cyan hover:text-content text-xs font-medium"
@@ -110,7 +111,7 @@ export default function AdminSessionsPage() {
                                 QR
                               </Link>
                             )}
-                            {session.onchainStatus === 'CONFIRMED' && (
+                            {session.state !== 'open' && (
                               <button
                                 onClick={() => exportSessionCSV(session.sessionId)}
                                 disabled={downloadingSessionId === session.sessionId}
@@ -119,7 +120,7 @@ export default function AdminSessionsPage() {
                                 {downloadingSessionId === session.sessionId ? '…' : 'CSV'}
                               </button>
                             )}
-                            {session.onchainStatus === 'CONFIRMED' && !session.closedAt && (
+                            {session.state === 'open' && (
                               <CloseSessionButton
                                 sessionId={session.sessionId}
                                 sessionName={session.name}
@@ -173,34 +174,22 @@ function formatTime(iso: string): string {
 }
 
 interface SessionStatusBadgeProps {
-  session: SessionWithCount;
+  session: Meeting;
 }
 
+const STATE_BADGE: Record<Meeting['state'], { label: string; className: string }> = {
+  open: { label: 'Open', className: 'bg-status-pos-bg text-status-pos' },
+  pending: { label: 'Awaiting 2nd officer', className: 'bg-status-warn-bg text-status-warn' },
+  confirmed: { label: 'Confirmed', className: 'bg-raised text-content-secondary' },
+  rejected: { label: 'Rejected', className: 'bg-status-neg-bg text-status-neg' },
+  voided: { label: 'Voided', className: 'bg-status-neg-bg text-status-neg' },
+};
+
 function SessionStatusBadge({ session }: SessionStatusBadgeProps) {
-  if (session.closedAt) {
-    return (
-      <span className="inline-flex items-center px-2 py-0.5 rounded text-xs font-medium bg-raised text-content-secondary">
-        Closed
-      </span>
-    );
-  }
-  if (session.onchainStatus === 'CONFIRMED') {
-    return (
-      <span className="inline-flex items-center px-2 py-0.5 rounded text-xs font-medium bg-status-pos-bg text-status-pos">
-        Active
-      </span>
-    );
-  }
-  if (session.onchainStatus === 'FAILED') {
-    return (
-      <span className="inline-flex items-center px-2 py-0.5 rounded text-xs font-medium bg-status-neg-bg text-status-neg">
-        Failed
-      </span>
-    );
-  }
+  const { label, className } = STATE_BADGE[session.state];
   return (
-    <span className="inline-flex items-center px-2 py-0.5 rounded text-xs font-medium bg-status-warn-bg text-status-warn">
-      Pending
+    <span className={`inline-flex items-center px-2 py-0.5 rounded text-xs font-medium ${className}`}>
+      {label}
     </span>
   );
 }
