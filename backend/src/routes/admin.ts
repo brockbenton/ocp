@@ -221,7 +221,7 @@ router.post('/ipfs/publish', async (_req: Request, res: Response): Promise<void>
     const result = await publishSemesterMetadata();
 
     // The backend holds no key that can change the registry's base CID (#82), so a
-    // newly pinned CID is applied on-chain separately (smart-contract/DEPLOY.md).
+    // newly pinned CID is applied on-chain separately (contracts/DEPLOY.md).
     logger.info({ msg: 'IPFS metadata publish requested', staged: result.staged, baseCid: result.baseCid, dryRun: result.dryRun });
     res.json({ data: { ...result, baseCidNeedsOnchainUpdate: result.baseCid !== null } });
   } catch (err) {

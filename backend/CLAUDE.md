@@ -2,7 +2,7 @@
 
 ## Club DAO
 
-The backend still targets the legacy attendance contract and is not yet on the new `AttendanceRegistry`. The design is in `../README.md` and the contract rules in `../smart-contract/CLAUDE.md`. Voting power is called **Standing**.
+The backend still targets the legacy attendance contract and is not yet on the new `AttendanceRegistry`. The design is in `../README.md` and the contract rules in `../contracts/CLAUDE.md`. Voting power is called **Standing**.
 
 ## Stack
 - **Node.js** + **Express** + **TypeScript** (strict)
