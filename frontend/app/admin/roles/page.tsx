@@ -13,14 +13,6 @@ function truncateWallet(addr: string): string {
   return addr.startsWith('0x') ? `${addr.slice(0, 6)}…${addr.slice(-4)}` : addr;
 }
 
-function formatDate(iso: string): string {
-  return new Date(iso).toLocaleDateString('en-US', {
-    month: 'short',
-    day: 'numeric',
-    year: 'numeric',
-  });
-}
-
 export default function AdminRolesPage() {
   const myWallet = useEmbeddedAddress();
 
@@ -39,8 +31,7 @@ export default function AdminRolesPage() {
 
       <p className="rounded-lg border border-line bg-surface p-4 text-sm text-content-secondary">
         Officers can&apos;t add or remove officers from this dashboard. Role changes need the
-        club&apos;s governance approval. An officer added from a wallet is listed here once they
-        have opened this page.
+        club&apos;s governance approval. This list is read from the registry.
       </p>
 
       <section>
@@ -58,23 +49,17 @@ export default function AdminRolesPage() {
               <thead className="bg-raised text-content-secondary text-left">
                 <tr>
                   <th className="px-4 py-3 font-medium">Wallet</th>
-                  <th className="px-4 py-3 font-medium">Granted By</th>
-                  <th className="px-4 py-3 font-medium">Recorded At</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-line bg-surface">
                 {roles.map((role) => (
-                  <tr key={role.id} className="hover:bg-raised">
+                  <tr key={role.walletAddress} className="hover:bg-raised">
                     <td className="px-4 py-3 font-mono">
                       <span title={role.walletAddress}>{truncateWallet(role.walletAddress)}</span>
                       {role.walletAddress === myWallet && (
                         <span className="ml-2 text-xs text-cyan font-sans">(you)</span>
                       )}
                     </td>
-                    <td className="px-4 py-3 font-mono text-content-secondary">
-                      <span title={role.grantedBy}>{truncateWallet(role.grantedBy)}</span>
-                    </td>
-                    <td className="px-4 py-3 text-content-secondary">{formatDate(role.grantedAt)}</td>
                   </tr>
                 ))}
               </tbody>

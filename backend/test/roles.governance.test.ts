@@ -34,6 +34,12 @@ vi.mock('@privy-io/server-auth', () => ({
     }
   },
 }));
+vi.mock('../src/services/officers.service', () => ({
+  listOfficers: async () => {
+    if (chain.rpcDown) throw new Error('RPC unavailable');
+    return [...chain.officers];
+  },
+}));
 vi.mock('../src/services/onchain.service', () => ({
   hasAdminRoleOnChain: async (wallet: string) => {
     if (chain.rpcDown) throw new Error('RPC unavailable');
@@ -46,41 +52,33 @@ vi.mock('../src/services/onchain.service', () => ({
 const LEGACY_KEY = '0xac0974bec39a17e36ba4a6b4d238ff944bacb478cbed5efcae784d7bf4f2ff80';
 
 let app: import('express').Express;
-let prisma: typeof import('../src/lib/prisma').default;
 
 beforeAll(async () => {
   vi.stubEnv('DEFAULT_ADMIN_PRIVATE_KEY', LEGACY_KEY);
   app = (await import('../src/app')).createApp();
-  prisma = (await import('../src/lib/prisma')).default;
 });
 
 beforeEach(async () => {
   chain.officers = new Set([OFFICER]);
   chain.rpcDown = false;
   chain.writes = [];
-  await prisma.adminRole.deleteMany({ where: { walletAddress: { in: [OFFICER, TARGET] } } });
 });
 
 const auth = { Authorization: 'Bearer test' };
-const activeRecords = (walletAddress: string) =>
-  prisma.adminRole.count({ where: { walletAddress, revokedAt: null } });
 
 describe('officers cannot change roles, even with the legacy key configured', () => {
   it('has no route to grant a role', async () => {
     const res = await request(app).post('/api/v1/admin/roles').set(auth).send({ walletAddress: TARGET });
     expect(res.status).toBe(404);
     expect(chain.writes).toEqual([]);
-    expect(await activeRecords(TARGET)).toBe(0);
   });
 
   it('has no route to revoke a role', async () => {
     chain.officers.add(TARGET);
-    await prisma.adminRole.create({ data: { walletAddress: TARGET, grantedBy: OFFICER } });
 
     const res = await request(app).delete(`/api/v1/admin/roles/${TARGET}`).set(auth);
     expect(res.status).toBe(404);
     expect(chain.writes).toEqual([]);
-    expect(await activeRecords(TARGET)).toBe(1);
   });
 
   it('does not use the legacy key when publishing metadata', async () => {
@@ -98,37 +96,26 @@ describe('officers cannot change roles, even with the legacy key configured', ()
   });
 });
 
-describe('officer records are reconciled from the chain', () => {
+describe('officers are read from the registry', () => {
   const list = () => request(app).get('/api/v1/admin/roles').set(auth);
-  const wallets = (body: { data: { walletAddress: string }[] }) => body.data.map((r) => r.walletAddress);
 
-  it('records a verified officer who was granted outside the API', async () => {
+  it('lists exactly the wallets the chain reports, with nothing stored or invented', async () => {
+    chain.officers.add(TARGET);
     const res = await list();
     expect(res.status).toBe(200);
-    expect(wallets(res.body)).toContain(OFFICER);
-    await list();
-    expect(await activeRecords(OFFICER)).toBe(1);
+    expect(res.body.data).toEqual([{ walletAddress: OFFICER }, { walletAddress: TARGET }]);
   });
 
-  it('marks a record revoked once the wallet loses the role on-chain', async () => {
+  it('drops a wallet the moment the chain stops reporting it', async () => {
     chain.officers.add(TARGET);
-    await prisma.adminRole.create({ data: { walletAddress: TARGET, grantedBy: OFFICER } });
-    expect(wallets((await list()).body)).toContain(TARGET);
-
+    expect((await list()).body.data).toHaveLength(2);
     chain.officers.delete(TARGET);
-    expect(wallets((await list()).body)).not.toContain(TARGET);
-    expect(await activeRecords(TARGET)).toBe(0);
-
-    // Granted again through an approved path: it comes back as a new record.
-    chain.officers.add(TARGET);
-    expect(wallets((await list()).body)).toContain(TARGET);
+    expect((await list()).body.data).toEqual([{ walletAddress: OFFICER }]);
   });
 
-  it('changes nothing when the chain cannot be read', async () => {
-    await prisma.adminRole.create({ data: { walletAddress: TARGET, grantedBy: OFFICER } });
+  it('fails closed when the chain cannot be read', async () => {
     chain.rpcDown = true;
     const res = await list();
     expect(res.status).toBe(503);
-    expect(await activeRecords(TARGET)).toBe(1);
   });
 });

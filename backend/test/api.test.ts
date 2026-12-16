@@ -70,11 +70,6 @@ describe('public asset routes', () => {
     expect(res.headers['content-type']).toContain('image/svg+xml');
   });
 
-  it('serves a member-tier badge SVG', async () => {
-    const res = await request(app).get('/api/v1/badge/official');
-    expect(res.status).toBe(200);
-    expect(res.headers['content-type']).toContain('image/svg+xml');
-  });
 });
 
 describe('POST /api/v1/check-in', () => {

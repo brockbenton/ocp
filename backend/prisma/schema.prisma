@@ -11,7 +11,6 @@ model Member {
   id             String   @id @default(cuid())
   walletAddress  String   @unique @map("wallet_address")
   privyUserId    String?  @unique @map("privy_user_id")
-  foundingMember Boolean  @default(false) @map("founding_member")
   /// HMAC of the verified school inbox. Unique: one account per inbox. Kept if the email is unlinked.
   emailHash      String?  @unique @map("email_hash")
   verifiedAt     DateTime? @map("verified_at")
@@ -68,14 +67,4 @@ model CheckIn {
 
   @@unique([memberId, sessionId])
   @@map("check_ins")
-}
-
-model AdminRole {
-  id            String    @id @default(cuid())
-  walletAddress String    @map("wallet_address")
-  grantedBy     String    @map("granted_by")
-  grantedAt     DateTime  @default(now()) @map("granted_at")
-  revokedAt     DateTime? @map("revoked_at")
-
-  @@map("admin_roles")
 }
