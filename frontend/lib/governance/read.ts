@@ -11,6 +11,44 @@ const LOG_CHUNK = BigInt(10_000);
 // Proposals never change once created, so a scan only needs the blocks since the last one.
 let scanned: { through: bigint; proposals: Proposal[] } | null = null;
 
+interface CreatedLog {
+  args: {
+    proposalId?: bigint;
+    proposer?: `0x${string}`;
+    targets?: readonly `0x${string}`[];
+    values?: readonly bigint[];
+    calldatas?: readonly `0x${string}`[];
+    voteStart?: bigint;
+    voteEnd?: bigint;
+    description?: string;
+  };
+  blockNumber: bigint;
+}
+
+/** A `ProposalCreated` log as a Proposal. */
+export function toProposal(log: CreatedLog): Proposal {
+  const { args } = log;
+  const description = args.description ?? '';
+  return {
+    id: args.proposalId!,
+    proposer: args.proposer!,
+    targets: args.targets ?? [],
+    values: args.values ?? [],
+    calldatas: args.calldatas ?? [],
+    voteStart: Number(args.voteStart),
+    voteEnd: Number(args.voteEnd),
+    description,
+    ...splitDescription(description),
+    createdBlock: log.blockNumber,
+  };
+}
+
+/** Adds a proposal this session just created, so its page works before the next scan finds it. */
+export function rememberProposal(proposal: Proposal): void {
+  if (!scanned) return;
+  if (!scanned.proposals.some((p) => p.id === proposal.id)) scanned.proposals.push(proposal);
+}
+
 /** Every proposal ever created, newest first, read from the Governor's logs. */
 export async function fetchProposals(): Promise<Proposal[]> {
   if (!GOVERNOR_ADDRESS) return [];
@@ -28,22 +66,7 @@ export async function fetchProposals(): Promise<Proposal[]> {
             toBlock,
           }),
         );
-  const created: Proposal[] = fresh.map((log) => {
-    const args = log.args;
-    const description = args.description ?? '';
-    return {
-      id: args.proposalId!,
-      proposer: args.proposer!,
-      targets: args.targets ?? [],
-      values: args.values ?? [],
-      calldatas: args.calldatas ?? [],
-      voteStart: Number(args.voteStart),
-      voteEnd: Number(args.voteEnd),
-      description,
-      ...splitDescription(description),
-      createdBlock: log.blockNumber,
-    };
-  });
+  const created = fresh.map(toProposal);
   scanned = { through: head, proposals: [...(scanned?.proposals ?? []), ...created] };
   return [...scanned.proposals].sort((a, b) => b.voteStart - a.voteStart);
 }
