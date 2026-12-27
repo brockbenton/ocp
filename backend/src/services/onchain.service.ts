@@ -1,4 +1,4 @@
-import { getAddress } from 'viem';
+import { getAddress, zeroAddress } from 'viem';
 import { publicClient } from '../lib/contract';
 import { ATTENDANCE_ABI, SESSION_STATUS } from '../lib/abi';
 import { ADMIN_ROLE } from '../lib/roles';
@@ -38,6 +38,8 @@ export interface OnchainSession {
   open: boolean;
   /** The officer sign-off state; only CONFIRMED sessions count toward Standing. */
   signOff: SignOffState;
+  /** The officer who closed it, once someone has. */
+  closer: string | null;
 }
 
 export type SignOffState = 'OPEN' | 'PENDING' | 'CONFIRMED' | 'REJECTED';
@@ -59,5 +61,6 @@ export async function readSessionOnChain(sessionIdOnchain: string): Promise<Onch
     minted: session.minted,
     open: signOff.status === SESSION_STATUS.Open,
     signOff: SIGN_OFF_STATES[signOff.status] ?? 'PENDING',
+    closer: signOff.closer === zeroAddress ? null : signOff.closer.toLowerCase(),
   };
 }

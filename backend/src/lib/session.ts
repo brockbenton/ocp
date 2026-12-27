@@ -48,10 +48,21 @@ export async function adoptUnscopedSessions(): Promise<number> {
  */
 export async function mirrorSession(
   sessionIdOnchain: string,
+  createdBy?: string,
 ): Promise<{ session: Session; onchain: OnchainSession } | null> {
   const onchain = await readSessionOnChain(sessionIdOnchain);
   if (!onchain) return null;
-  const fields = { name: onchain.name, date: onchain.date, semester: onchain.semester, signOffStatus: onchain.signOff };
+  const fields = {
+    name: onchain.name,
+    date: onchain.date,
+    semester: onchain.semester,
+    signOffStatus: onchain.signOff,
+    closer: onchain.closer,
+    maxAttendees: onchain.maxAttendees,
+    minted: onchain.minted,
+    // Only the SessionCreated event knows the creator; never overwrite it with nothing.
+    ...(createdBy ? { createdBy: createdBy.toLowerCase() } : {}),
+  };
   const session = await prisma.session.upsert({
     where: sessionKey(sessionIdOnchain),
     update: fields,

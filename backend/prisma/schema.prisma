@@ -33,8 +33,14 @@ model Session {
   name             String
   date             DateTime
   semester         String
-  /// Null for sessions mirrored from the registry; set only on legacy rows.
+  /// The wallet that created the session on-chain (lowercase), taken from SessionCreated.
+  /// Null until the indexer has seen the event.
   createdBy        String?   @map("created_by")
+  /// Officer who closed the session on-chain; null while it is open.
+  closer           String?
+  /// Registry values, refreshed whenever the indexer or sign-off sync reads the session.
+  maxAttendees     Int?      @map("max_attendees")
+  minted           Int?
   txHash           String?   @map("tx_hash")
   closeTxHash      String?   @map("close_tx_hash")
   onchainStatus    TxStatus  @default(PENDING) @map("onchain_status")
@@ -77,4 +83,13 @@ model CheckIn {
 
   @@unique([memberId, sessionId])
   @@map("check_ins")
+}
+
+/// How far the indexer has read each registry's event log.
+model IndexerCursor {
+  registryAddress String @id @map("registry_address")
+  lastBlock       BigInt @map("last_block")
+  updatedAt       DateTime @updatedAt @map("updated_at")
+
+  @@map("indexer_cursors")
 }

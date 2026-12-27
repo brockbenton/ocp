@@ -37,6 +37,7 @@ vi.mock('../src/services/onchain.service', () => ({
     open: true,
     // Routes mirror seeded session ids, which other test files count: leave them confirmed.
     signOff: 'CONFIRMED',
+    closer: null,
   }),
 }));
 

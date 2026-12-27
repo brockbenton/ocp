@@ -1,3 +1,5 @@
+import { parseAbi } from 'viem';
+
 // Minimal ABI for AttendanceRegistry, mirroring smart-contract/src/interfaces/IAttendanceRegistry.sol.
 // Only what the backend calls. Sessions are created and signed off by officer wallets, never here.
 
@@ -105,3 +107,11 @@ export const ATTENDANCE_ABI = [
   { type: 'error', name: 'MintingIsPaused', inputs: [{ name: 'pausedUntil', type: 'uint64' }] },
   { type: 'error', name: 'AccessControlUnauthorizedAccount', inputs: [{ name: 'account', type: 'address' }, { name: 'neededRole', type: 'bytes32' }] },
 ] as const;
+
+/** The events that change what the backend shows about a session. */
+export const SESSION_EVENTS = parseAbi([
+  'event SessionCreated(uint256 indexed sessionId, uint64 date, string name, string semester, uint16 maxAttendees, address indexed createdBy)',
+  'event SessionClosed(uint256 indexed sessionId, address indexed closer, uint16 count)',
+  'event SessionConfirmed(uint256 indexed sessionId, address indexed confirmer, uint48 confirmedAt, uint16 count)',
+  'event SessionRejected(uint256 indexed sessionId, address indexed rejecter)',
+]);
