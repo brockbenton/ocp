@@ -51,7 +51,7 @@ export async function mirrorSession(
 ): Promise<{ session: Session; onchain: OnchainSession } | null> {
   const onchain = await readSessionOnChain(sessionIdOnchain);
   if (!onchain) return null;
-  const fields = { name: onchain.name, date: onchain.date, semester: onchain.semester };
+  const fields = { name: onchain.name, date: onchain.date, semester: onchain.semester, signOffStatus: onchain.signOff };
   const session = await prisma.session.upsert({
     where: sessionKey(sessionIdOnchain),
     update: fields,

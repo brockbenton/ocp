@@ -38,6 +38,9 @@ model Session {
   txHash           String?   @map("tx_hash")
   closeTxHash      String?   @map("close_tx_hash")
   onchainStatus    TxStatus  @default(PENDING) @map("onchain_status")
+  /// The registry's officer sign-off. Only CONFIRMED sessions count in attendance stats.
+  /// Legacy rows predate sign-off and default to CONFIRMED.
+  signOffStatus    SignOffStatus @default(CONFIRMED) @map("sign_off_status")
   closedAt         DateTime? @map("closed_at")
   createdAt        DateTime  @default(now()) @map("created_at")
 
@@ -45,6 +48,13 @@ model Session {
 
   @@unique([registryAddress, sessionIdOnchain])
   @@map("sessions")
+}
+
+enum SignOffStatus {
+  OPEN
+  PENDING
+  CONFIRMED
+  REJECTED
 }
 
 enum TxStatus {

@@ -9,10 +9,13 @@ import { semesterFor, currentRegistry } from '../lib/session';
 const CONFIRMED_STATUS = 'CONFIRMED' as const;
 
 /**
- * Attendance numbers (percentages, streaks, headcounts) cover the current registry only.
- * Sessions from an earlier registry stay as read-only history in the vault and session list.
+ * Attendance numbers (percentages, streaks, headcounts) cover the current registry only,
+ * and only sessions two officers have signed off, the same ones Standing counts. Open,
+ * pending and rejected sessions are excluded. Sessions from an earlier registry stay as
+ * read-only history in the vault and session list.
  */
-const currentSessions = () => ({ onchainStatus: CONFIRMED_STATUS, registryAddress: currentRegistry() }) as const;
+const currentSessions = () =>
+  ({ onchainStatus: CONFIRMED_STATUS, registryAddress: currentRegistry(), signOffStatus: 'CONFIRMED' }) as const;
 const MS_PER_DAY = 86_400_000;
 const ROLLING_WINDOW_DAYS = [30, 90, 180] as const;
 
