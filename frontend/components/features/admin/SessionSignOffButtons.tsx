@@ -2,11 +2,11 @@
 
 import { useState } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { getSession } from '@/lib/api/admin';
+import { getSession, getSessionAttendees } from '@/lib/api/admin';
 import { queryKeys } from '@/lib/api/queryKeys';
 import { requireIdentityToken } from '@/lib/api/client';
 import { useOfficerActions } from '@/hooks/useOfficerActions';
-import { registryErrorMessage } from '@/lib/registry';
+import { PendingMintsError, registryErrorMessage } from '@/lib/registry';
 
 type SignOffAction = 'closeSession' | 'confirmSession' | 'rejectSession';
 
@@ -40,11 +40,25 @@ export default function SessionSignOffButtons({ sessionId, sessionName, actions 
 
   const { mutate, isPending, variables, error, reset } = useMutation({
     mutationFn: async (action: SignOffAction) => {
+      const token = await requireIdentityToken();
+      if (action === 'closeSession') {
+        // A mint that lands after the close would revert, so wait for queued check-ins first.
+        const queued = (await getSessionAttendees(sessionId, token)).filter((a) => a.mintStatus === 'PENDING').length;
+        if (queued > 0) throw new PendingMintsError(queued);
+      }
       await send({ functionName: action, args: [BigInt(sessionId)] });
-      // Have the backend re-read the registry so the list shows the new status right away.
-      await getSession(sessionId, await requireIdentityToken());
+      // The transaction is the success point; asking the backend to re-read the registry only
+      // speeds up the list, and the indexer catches up if it fails.
+      try {
+        await getSession(sessionId, token);
+      } catch {
+        // Fine: the refresh below shows whatever the backend has.
+      }
     },
-    onSuccess: refreshSessions,
+    onSuccess: () => {
+      setPending(null);
+      return refreshSessions();
+    },
     onError: () => {
       setPending(null);
       // The session may have changed even though the call failed, so reload the truth.

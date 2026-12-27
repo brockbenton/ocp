@@ -172,7 +172,7 @@ export default function CheckInFlow({ onRestart }: CheckInFlowProps) {
       const signature = await smartWallet.signTypedData(
         {
           account: smartWallet.account,
-          ...checkInSignRequest(CHAIN.id, CONTRACT_ADDRESS, { sessionId, member: address as `0x${string}`, signedAt }),
+          ...checkInSignRequest(CHAIN.id, CONTRACT_ADDRESS, { sessionId, member: smartWallet.account.address, signedAt }),
         },
         {
           uiOptions: {

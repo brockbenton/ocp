@@ -7,7 +7,7 @@ import { queryKeys } from '@/lib/api/queryKeys';
 import { suggestCapacity } from '@/lib/capacity';
 import { requireIdentityToken } from '@/lib/api/client';
 import { useOfficerActions } from '@/hooks/useOfficerActions';
-import { MAX_ATTENDEES, registryErrorMessage, semesterFor } from '@/lib/registry';
+import { MAX_ATTENDEES, registryErrorMessage, semesterForDay } from '@/lib/registry';
 
 interface CreateSessionFormProps {
   onSuccess: () => void;
@@ -44,10 +44,15 @@ export default function CreateSessionForm({ onSuccess }: CreateSessionFormProps)
       const when = dayAtCurrentTime(date);
       await send({
         functionName: 'createSession',
-        args: [BigInt(sessionId), BigInt(Math.floor(when.getTime() / 1000)), name.trim(), semesterFor(when), maxAttendees, ''],
+        args: [BigInt(sessionId), BigInt(Math.floor(when.getTime() / 1000)), name.trim(), semesterForDay(date), maxAttendees, ''],
       });
-      // Have the backend read it from the registry so it shows up in the list and the QR page works.
-      return getSession(sessionId, await requireIdentityToken());
+      // The transaction is the success point. Asking the backend to mirror it now is only a
+      // shortcut: if it fails, the indexer picks the session up, and a retry would duplicate it.
+      try {
+        await getSession(sessionId, await requireIdentityToken());
+      } catch {
+        // Fine: the list refresh below catches up.
+      }
     },
     onSuccess: () => {
       setName('');
