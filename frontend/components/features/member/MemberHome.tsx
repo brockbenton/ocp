@@ -11,7 +11,9 @@ import { Avatar, Button, MonoNum, StatTile } from '@/components/ui';
 import { QrIcon } from '@/components/ui/icons';
 import { cn } from '@/lib/cn';
 import { colorNameForTopic } from '@/lib/tokenArt';
-import { getLeaderboard, getMemberVault, getPersonalStats } from '@/lib/api/members';
+import { getLeaderboard, getMemberStanding, getMemberVault, getPersonalStats } from '@/lib/api/members';
+import StandingCard from '@/components/features/standing/StandingCard';
+import { formatAsOf } from '@/lib/standing';
 import { queryKeys } from '@/lib/api/queryKeys';
 import { useWalletAddress } from '@/hooks/useProfile';
 import type { LeaderboardEntry, MemberVault, PersonalStats, VaultToken } from '@/types';
@@ -28,7 +30,7 @@ const SCAN_LABEL = '[ check in ]';
 
 const STREAK_HINT = 'Consecutive meetings attended';
 const ATTENDANCE_HINT = 'This semester';
-const RANK_HINT = 'By tokens earned';
+const RANK_HINT = 'By Standing';
 
 const HOME_TITLE = 'Home';
 const VIEW_ALL = 'View all →';
@@ -141,6 +143,19 @@ function PopulatedHome({ vault, stats, dataLoading }: PopulatedHomeProps) {
   });
   const rank = board?.find((entry) => entry.isYou)?.rankLabel;
   const loading = dataLoading || isLoading || !vault || !stats;
+  const standingQuery = useQuery({
+    queryKey: queryKeys.standing(address ?? ''),
+    queryFn: () => getMemberStanding(address!),
+    enabled: !!address,
+  });
+  const standingCard = (
+    <StandingCard
+      standing={standingQuery.data?.standingFormatted}
+      lifetimeAttendance={vault?.tokenCount ?? 0}
+      asOf={formatAsOf(standingQuery.dataUpdatedAt)}
+      unavailable={standingQuery.isError}
+    />
+  );
 
   return (
     <div className="min-h-screen bg-canvas">
@@ -154,6 +169,7 @@ function PopulatedHome({ vault, stats, dataLoading }: PopulatedHomeProps) {
             <div className="grid animate-fade-in grid-cols-1 gap-5 lg:grid-cols-[1.55fr_1fr]">
               <div className="flex flex-col gap-5">
                 <CheckInCard />
+                {standingCard}
                 <StatRow attendancePct={stats.currentSemesterAttendancePct} rank={rank} streak={stats.currentStreak} />
                 <VaultPreview vault={vault} />
               </div>
@@ -162,7 +178,7 @@ function PopulatedHome({ vault, stats, dataLoading }: PopulatedHomeProps) {
           )}
         </PageContainer>
       </div>
-      <MobileHome rank={rank} vault={vault} stats={stats} />
+      <MobileHome rank={rank} vault={vault} stats={stats} standingCard={standingCard} />
       <MobileTabBar active="home" />
     </div>
   );
@@ -172,10 +188,12 @@ function MobileHome({
   rank,
   vault,
   stats,
+  standingCard,
 }: {
   rank?: string;
   vault?: MemberVault;
   stats?: PersonalStats;
+  standingCard: React.ReactNode;
 }) {
   const recent = (vault?.tokens ?? []).slice(0, MOBILE_TOKEN_COUNT);
 
@@ -185,6 +203,7 @@ function MobileHome({
         {stats?.currentSemester ?? HOME_TITLE}
       </h1>
       <MobileCheckInCard />
+      <div className="mb-4">{standingCard}</div>
       <MobileStatRow attendancePct={stats?.currentSemesterAttendancePct} rank={rank} streak={stats?.currentStreak} />
       <div className="mb-3 flex items-center justify-between">
         <div className="text-sm font-semibold leading-none">{RECENT_TOKENS_TITLE}</div>

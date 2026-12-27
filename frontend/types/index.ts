@@ -142,11 +142,6 @@ export interface AdminMe {
   walletAddress: string;
 }
 
-// Officer from GET /api/v1/admin/roles, read from the registry
-export interface AdminRole {
-  walletAddress: string;
-}
-
 // Check-in response from POST /api/v1/check-in
 export interface CheckInResponse {
   checkInId: string;
