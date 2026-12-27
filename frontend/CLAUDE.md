@@ -70,5 +70,6 @@ frontend/
 NEXT_PUBLIC_PRIVY_APP_ID
 NEXT_PUBLIC_CONTRACT_ADDRESS
 NEXT_PUBLIC_API_URL
+NEXT_PUBLIC_RPC_URL   # optional; overrides the public Base Sepolia RPC for live reads
 ```
 

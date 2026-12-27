@@ -6,6 +6,11 @@ export const REGISTRY_ABI = parseAbi([
   'function closeSession(uint256 id)',
   'function confirmSession(uint256 id)',
   'function rejectSession(uint256 id)',
+  'function pauseMinting()',
+  'function unpauseMinting()',
+  'function pausedUntil() view returns (uint64)',
+  'function nextPauseAt(address officer) view returns (uint256)',
+  'function unpauseApprover() view returns (address)',
 ]);
 
 /** `MAX_ATTENDEES` in the contract. */
@@ -30,6 +35,9 @@ const REVERT_MESSAGES: Record<string, string> = {
   NotPending: 'This session is not waiting for confirmation.',
   InvalidMaxAttendees: `Capacity must be between 1 and ${MAX_ATTENDEES}.`,
   InvalidDate: 'Pick a valid date.',
+  MintingNotPaused: 'Check-ins are not paused.',
+  PauseCooldown: 'You already paused check-ins in the last 30 days.',
+  AlreadyApproved: 'You already approved resuming check-ins. A second officer must approve.',
 };
 
 export function registryErrorMessage(err: unknown): string {
