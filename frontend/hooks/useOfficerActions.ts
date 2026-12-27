@@ -8,7 +8,8 @@ import { REGISTRY_ABI } from '@/lib/registry';
 
 type SessionCall =
   | { functionName: 'createSession'; args: readonly [bigint, bigint, string, string, number, string] }
-  | { functionName: 'closeSession' | 'confirmSession' | 'rejectSession'; args: readonly [bigint] };
+  | { functionName: 'closeSession' | 'confirmSession' | 'rejectSession'; args: readonly [bigint] }
+  | { functionName: 'pauseMinting' | 'unpauseMinting'; args?: undefined };
 
 /**
  * Sends an officer call to the registry from the signed-in officer's smart wallet. The

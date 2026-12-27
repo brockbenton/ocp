@@ -46,7 +46,8 @@ frontend/
 
 ### Contract Interaction
 - Members never write to the contract: check-ins are signed (EIP-712) and the backend relay mints.
-- Officers send their own registry calls from their own smart wallet (`hooks/useOfficerActions.ts`); the paymaster pays gas, and the backend only reads the result.
+- Officers send their own registry calls from their own smart wallet (`hooks/useOfficerActions.ts`); the paymaster pays gas, and the backend only reads the result. Live reads (pause state) use `lib/chain.ts`.
+- Never enable Privy delegated actions or session signers.
 - The contract address comes from `CONTRACT_ADDRESS` in `lib/constants.ts` (env var, never hardcoded).
 
 ### Auth / Wallet
@@ -71,5 +72,6 @@ frontend/
 NEXT_PUBLIC_PRIVY_APP_ID
 NEXT_PUBLIC_CONTRACT_ADDRESS
 NEXT_PUBLIC_API_URL
+NEXT_PUBLIC_RPC_URL   # optional; overrides the public Base Sepolia RPC for live reads
 ```
 
