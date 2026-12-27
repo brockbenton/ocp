@@ -110,13 +110,15 @@ export default function AdminSessionsPage() {
                                 QR
                               </Link>
                             )}
-                            <button
-                              onClick={() => exportSessionCSV(session.sessionId)}
-                              disabled={downloadingSessionId === session.sessionId}
-                              className="text-cyan hover:text-content text-xs font-medium disabled:opacity-50"
-                            >
-                              {downloadingSessionId === session.sessionId ? '…' : 'CSV'}
-                            </button>
+                            {session.onchainStatus === 'CONFIRMED' && (
+                              <button
+                                onClick={() => exportSessionCSV(session.sessionId)}
+                                disabled={downloadingSessionId === session.sessionId}
+                                className="text-cyan hover:text-content text-xs font-medium disabled:opacity-50"
+                              >
+                                {downloadingSessionId === session.sessionId ? '…' : 'CSV'}
+                              </button>
+                            )}
                             {!session.legacy && session.signOffStatus === 'OPEN' && (
                               <SessionSignOffButtons
                                 sessionId={session.sessionId}
@@ -192,7 +194,7 @@ const BADGES = {
 function SessionStatusBadge({ session }: SessionStatusBadgeProps) {
   const { label, className } = session.legacy
     ? { label: 'Legacy', className: 'bg-raised text-content-secondary' }
-    : BADGES[session.signOffStatus];
+    : (BADGES[session.signOffStatus] ?? { label: 'Unknown', className: 'bg-raised text-content-secondary' });
   return <span className={`inline-flex items-center px-2 py-0.5 rounded text-xs font-medium ${className}`}>{label}</span>;
 }
 
