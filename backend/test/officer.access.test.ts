@@ -12,7 +12,7 @@ vi.mock('@privy-io/server-auth', () => ({
       return {
         id: 'did:privy:officer',
         linkedAccounts: [
-          { type: 'wallet', walletClientType: 'privy', address: '0x1111111111111111111111111111111111111111' },
+          { type: 'smart_wallet', smartWalletType: 'coinbase_smart_wallet', address: '0x1111111111111111111111111111111111111111' },
         ],
       };
     }
@@ -28,6 +28,14 @@ vi.mock('../src/services/onchain.service', () => ({
     return chain.isOfficer;
   },
   tokenBalanceOnChain: async () => 0n,
+  readSessionOnChain: async () => ({
+    date: new Date('2026-11-20T18:00:00Z'),
+    name: 'Officer test',
+    semester: 'Fall 2026',
+    maxAttendees: 100,
+    minted: 0,
+    open: true,
+  }),
 }));
 
 import { createApp } from '../src/app';
@@ -73,12 +81,13 @@ beforeEach(() => {
 describe('officer access is read from the chain on every sensitive request', () => {
   it('covers the session, QR, export and PII routes', () => {
     const paths = SENSITIVE.map((r) => `${r.method} ${r.path}`);
+    // Officers create and sign off sessions on-chain; the backend has no route that does.
+    expect(paths).not.toContain('post /api/v1/sessions');
+    expect(paths).not.toContain('post /api/v1/sessions/:sessionId/close');
     expect(paths).toEqual(
       expect.arrayContaining([
         'get /api/v1/sessions/:sessionId/qr',
         'get /api/v1/sessions/:sessionId',
-        'post /api/v1/sessions',
-        'post /api/v1/sessions/:sessionId/close',
         'get /api/v1/admin/members',
         'get /api/v1/admin/sessions/:sessionId/attendees',
         'get /api/v1/admin/export/members',
