@@ -4,6 +4,7 @@ import { parseUnits } from 'viem';
 
 import { createApp } from '../src/app';
 import { publicClient } from '../src/lib/contract';
+import { clearLeaderboardCache, getLeaderboard } from '../src/services/leaderboard.service';
 import { clearStandingCache, formatStanding } from '../src/services/standing.service';
 import prisma from '../src/lib/prisma';
 
@@ -16,17 +17,24 @@ const standings = new Map<string, bigint>();
 const fixed = (n: string) => parseUnits(n, 18);
 let reads: string[] = [];
 let down = false;
+let multicalls = 0;
 
 beforeEach(() => {
   clearStandingCache();
+  clearLeaderboardCache();
   standings.clear();
   reads = [];
   down = false;
-  vi.spyOn(publicClient, 'readContract').mockImplementation((async (params: { args: [string] }) => {
-    const address = params.args[0].toLowerCase();
-    reads.push(address);
+  const read = (address: string) => {
+    reads.push(address.toLowerCase());
     if (down) throw new Error('RPC unavailable');
-    return standings.get(address) ?? 0n;
+    return standings.get(address.toLowerCase()) ?? 0n;
+  };
+  vi.spyOn(publicClient, 'readContract').mockImplementation((async (params: { args: [string] }) => read(params.args[0])) as never);
+  multicalls = 0;
+  vi.spyOn(publicClient, 'multicall').mockImplementation((async (params: { contracts: { args: [string] }[] }) => {
+    multicalls++;
+    return params.contracts.map((c) => read(c.args[0]));
   }) as never);
 });
 afterEach(() => vi.restoreAllMocks());
@@ -73,6 +81,31 @@ describe('GET /api/v1/members (leaderboard)', () => {
     } finally {
       await prisma.member.delete({ where: { id: outsider.id } });
     }
+  });
+});
+
+describe('leaderboard cost', () => {
+  it('reads every member in one multicall and serves repeat requests from cache', async () => {
+    standings.set(ALICE, fixed('5'));
+    expect((await request(app).get('/api/v1/members')).status).toBe(200);
+    const firstReads = reads.length;
+    expect(multicalls).toBe(1);
+    expect(firstReads).toBeGreaterThan(1);
+    await request(app).get('/api/v1/members');
+    await request(app).get('/api/v1/members');
+    expect(multicalls).toBe(1);
+    expect(reads.length).toBe(firstReads);
+  });
+
+  it('serves the last ranking while the chain is down, then fails once it is too old', async () => {
+    standings.set(ALICE, fixed('5'));
+    const now = Date.now();
+    const first = await getLeaderboard(now);
+    down = true;
+    clearStandingCache();
+    expect(await getLeaderboard(now + 2 * 60_000)).toEqual(first);
+    expect(multicalls).toBeGreaterThan(1);
+    await expect(getLeaderboard(now + 11 * 60_000)).rejects.toThrow('RPC unavailable');
   });
 });
 

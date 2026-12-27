@@ -18,7 +18,7 @@ export interface LeaderboardEntry {
  * registry are listed: everyone else has exactly zero Standing. Equal Standing shares a
  * rank. Throws if the chain cannot be read, rather than ranking on guesses.
  */
-export async function buildLeaderboard(): Promise<LeaderboardEntry[]> {
+async function buildLeaderboard(): Promise<LeaderboardEntry[]> {
   const members = await prisma.member.findMany({
     where: {
       checkIns: { some: { mintStatus: 'CONFIRMED', session: { registryAddress: currentRegistry() } } },
@@ -56,4 +56,38 @@ export async function buildLeaderboard(): Promise<LeaderboardEntry[]> {
       lastSeen: row.lastSeen,
     };
   });
+}
+
+// The whole ranking is cached and shared by every request: one chain read per minute at
+// most, however many people open the page. Standing only moves when a session is confirmed
+// or as it decays, so a minute is harmless. If a refresh fails, the last good ranking is
+// served for up to STALE_LIMIT_MS (it decays slowly), then the failure is surfaced.
+const FRESH_MS = 60_000;
+const STALE_LIMIT_MS = 10 * 60_000;
+
+let cached: { at: number; rows: LeaderboardEntry[] } | null = null;
+let inflight: Promise<LeaderboardEntry[]> | null = null;
+
+/** Test hook: forget the cached ranking. */
+export function clearLeaderboardCache(): void {
+  cached = null;
+  inflight = null;
+}
+
+export async function getLeaderboard(now: number = Date.now()): Promise<LeaderboardEntry[]> {
+  if (cached && now - cached.at < FRESH_MS) return cached.rows;
+  inflight ??= buildLeaderboard()
+    .then((rows) => {
+      cached = { at: Date.now(), rows };
+      return rows;
+    })
+    .finally(() => {
+      inflight = null;
+    });
+  try {
+    return await inflight;
+  } catch (err) {
+    if (cached && now - cached.at < STALE_LIMIT_MS) return cached.rows;
+    throw err;
+  }
 }

@@ -10,7 +10,7 @@ import {
   buildMemberVault,
   buildPersonalStats,
 } from '../services/stats.service';
-import { buildLeaderboard } from '../services/leaderboard.service';
+import { getLeaderboard } from '../services/leaderboard.service';
 import { standingOf, formatStanding } from '../services/standing.service';
 import { findOrCreateMember } from '../services/identity.service';
 
@@ -102,7 +102,7 @@ router.patch(
 
 router.get('/', async (_req: Request, res: Response): Promise<void> => {
   try {
-    res.json({ data: { members: await buildLeaderboard() } });
+    res.json({ data: { members: await getLeaderboard() } });
   } catch (err) {
     logger.error({ msg: 'Leaderboard read failed', err: (err as Error).message });
     res.status(503).json({ error: { code: 'CHAIN_UNAVAILABLE', message: 'Could not read Standing from the registry' } });
