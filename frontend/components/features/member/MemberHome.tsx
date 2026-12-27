@@ -13,7 +13,7 @@ import { cn } from '@/lib/cn';
 import { colorNameForTopic } from '@/lib/tokenArt';
 import { getLeaderboard, getMemberVault, getPersonalStats } from '@/lib/api/members';
 import { queryKeys } from '@/lib/api/queryKeys';
-import { useEmbeddedAddress } from '@/hooks/useProfile';
+import { useWalletAddress } from '@/hooks/useProfile';
 import type { LeaderboardEntry, MemberVault, PersonalStats, VaultToken } from '@/types';
 import { CLUB_NAME } from '@/lib/constants';
 
@@ -36,7 +36,7 @@ const VAULT_PREVIEW_COUNT = 4;
 
 const LEADERBOARD_TITLE = 'Leaderboard';
 const LEADERBOARD_TIMEFRAME_LABEL = 'All time';
-const LEADERBOARD_SUBTITLE = 'Ranked by tokens earned, then streak';
+const LEADERBOARD_SUBTITLE = 'Ranked by Standing';
 const LEADERBOARD_PREVIEW_COUNT = 3;
 const LEADERBOARD_AVATAR_SIZE = 32;
 
@@ -62,14 +62,12 @@ const MOBILE_STATS = [
 
 const TOKEN_DATE_FORMAT: Intl.DateTimeFormatOptions = { month: 'short', day: '2-digit' };
 
-const fmt = (n: number): string => n.toLocaleString('en-US');
-
 function formatTokenDate(iso: string): string {
   return new Date(iso).toLocaleDateString('en-US', TOKEN_DATE_FORMAT);
 }
 
 export default function MemberHome() {
-  const address = useEmbeddedAddress();
+  const address = useWalletAddress();
 
   const vaultQuery = useQuery({
     queryKey: queryKeys.memberVault(address ?? ''),
@@ -135,7 +133,7 @@ interface PopulatedHomeProps {
 }
 
 function PopulatedHome({ vault, stats, dataLoading }: PopulatedHomeProps) {
-  const address = useEmbeddedAddress();
+  const address = useWalletAddress();
   const { data: board, isLoading } = useQuery({
     queryKey: queryKeys.leaderboard(address),
     queryFn: () => getLeaderboard(address),
@@ -370,11 +368,11 @@ function LeaderboardRow({
           {highlighted && ' · you'}
         </div>
         <div className="mt-1 font-mono text-[11px] text-content-secondary">
-          {entry.streak} in a row
+          {entry.tokens} attended
         </div>
       </div>
       <MonoNum className="text-[13px] font-medium">
-        {fmt(entry.tokens)}
+        {entry.standing}
       </MonoNum>
     </div>
   );

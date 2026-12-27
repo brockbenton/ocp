@@ -2,15 +2,20 @@ import prisma from '../lib/prisma';
 import { getPrivy } from '../middleware/auth';
 import logger from '../lib/logger';
 import { tokenMetadataUri, buildMeetingNumberMap } from './ipfs.service';
-import { semesterArtUrl, tierBadgeUrl, badgeTierFor } from './art.service';
-import { semesterFor } from '../lib/session';
-
-export type StatusTier = 'General Member' | 'Official Member';
+import { semesterArtUrl } from './art.service';
+import { standingsOf, formatStanding } from './standing.service';
+import { semesterFor, currentRegistry } from '../lib/session';
 
 const CONFIRMED_STATUS = 'CONFIRMED' as const;
-const OFFICIAL_TIER: StatusTier = 'Official Member';
-const GENERAL_TIER: StatusTier = 'General Member';
-const DEFAULT_OFFICIAL_THRESHOLD = 75;
+
+/**
+ * Attendance numbers (percentages, streaks, headcounts) cover the current registry only,
+ * and only sessions two officers have signed off, the same ones Standing counts. Open,
+ * pending and rejected sessions are excluded. Sessions from an earlier registry stay as
+ * read-only history in the vault and session list.
+ */
+const currentSessions = () =>
+  ({ onchainStatus: CONFIRMED_STATUS, registryAddress: currentRegistry(), signOffStatus: 'CONFIRMED' }) as const;
 const MS_PER_DAY = 86_400_000;
 const ROLLING_WINDOW_DAYS = [30, 90, 180] as const;
 
@@ -20,18 +25,6 @@ const ROLLING_WINDOW_DAYS = [30, 90, 180] as const;
  * This matches the Phase 2 member table exactly — the vault and personal-stats
  * views reuse this definition so numbers never disagree across pages.
  */
-function officialThreshold(): number {
-  const parsed = parseInt(
-    process.env.OFFICIAL_MEMBER_THRESHOLD ?? String(DEFAULT_OFFICIAL_THRESHOLD),
-    10,
-  );
-  return Number.isFinite(parsed) ? parsed : DEFAULT_OFFICIAL_THRESHOLD;
-}
-
-function tierFor(allTimePct: number): StatusTier {
-  return allTimePct >= officialThreshold() ? OFFICIAL_TIER : GENERAL_TIER;
-}
-
 function toPct(numerator: number, denominator: number): number {
   return denominator > 0 ? Math.round((numerator / denominator) * 100) : 0;
 }
@@ -40,11 +33,12 @@ export interface MemberStat {
   id: string;
   walletAddress: string;
   linkedAccount: string | null;
-  foundingMember: boolean;
+  /** Registry Standing: raw 18-decimal fixed point, as a string. */
+  standing: string;
+  standingFormatted: string;
   tokensEarned: number;
   allTimeAttendancePct: number;
   currentSemesterAttendancePct: number;
-  statusTier: StatusTier;
   lastSeen: string | null;
   joinedAt: string;
   currentStreak: number;
@@ -72,7 +66,7 @@ export async function buildMemberStats(
 }> {
   // 1. All confirmed sessions (needed for attendance % denominators)
   const sessions = await prisma.session.findMany({
-    where: { onchainStatus: CONFIRMED_STATUS },
+    where: currentSessions(),
     select: { id: true, semester: true, sessionIdOnchain: true, name: true, date: true },
     orderBy: { date: 'desc' },
   });
@@ -126,8 +120,16 @@ export async function buildMemberStats(
     }
   }
 
+  // Standing comes from the registry. Members with no confirmed token have none, so they
+  // need no read; a failed read throws rather than showing a wrong zero.
+  const holders = members
+    .filter((m) => m.checkIns.some((c) => confirmedSessionIds.has(c.sessionId) && c.mintStatus === CONFIRMED_STATUS))
+    .map((m) => m.walletAddress);
+  const standings = await standingsOf(holders);
+
   // 4. Compute per-member stats
   const data: MemberStat[] = members.map((m) => {
+    const standing = standings.get(m.walletAddress.toLowerCase()) ?? 0n;
     // A token is "earned" only once its mint CONFIRMS on-chain — PENDING/FAILED
     // must not be counted as a held token. Stats stay ≤ on-chain holdings.
     const earnedCheckIns = m.checkIns.filter(
@@ -141,8 +143,6 @@ export async function buildMemberStats(
       currentSemesterSessionIds.has(c.sessionId),
     ).length;
     const currentSemesterAttendancePct = toPct(semesterCheckIns, currentSemesterTotal);
-
-    const statusTier = tierFor(allTimeAttendancePct);
 
     // Attendance history for this member, keyed by session row id. Reuses the
     // same confirmed-mint definition as tokensEarned so the matrix, the streak
@@ -163,11 +163,11 @@ export async function buildMemberStats(
       id: m.id,
       walletAddress: m.walletAddress,
       linkedAccount: m.privyUserId != null ? (privyDisplayMap.get(m.privyUserId) ?? null) : null,
-      foundingMember: m.foundingMember,
+      standing: standing.toString(),
+      standingFormatted: formatStanding(standing),
       tokensEarned,
       allTimeAttendancePct,
       currentSemesterAttendancePct,
-      statusTier,
       lastSeen: m.checkIns[0]?.checkedInAt.toISOString() ?? null,
       joinedAt: m.createdAt.toISOString(),
       currentStreak,
@@ -175,9 +175,11 @@ export async function buildMemberStats(
     };
   });
 
-  data.sort(
-    (a, b) => b.allTimeAttendancePct - a.allTimeAttendancePct || b.tokensEarned - a.tokensEarned,
-  );
+  data.sort((a, b) => {
+    const sa = BigInt(a.standing);
+    const sb = BigInt(b.standing);
+    return sa === sb ? b.tokensEarned - a.tokensEarned : sa > sb ? -1 : 1;
+  });
 
   return { members: data, totalSessions, currentSemester, recentSessions };
 }
@@ -189,6 +191,10 @@ export async function buildMemberStats(
 export interface VaultToken {
   tokenId: string;
   sessionIdOnchain: string;
+  /** The registry the token was minted on (lowercase). */
+  registryAddress: string;
+  /** True for tokens from an earlier registry: read-only history, no Standing. */
+  legacy: boolean;
   name: string;
   date: string;
   semester: string;
@@ -208,12 +214,18 @@ export interface MemberVault {
 
 export async function buildMemberVault(address: string): Promise<MemberVault> {
   const walletAddress = address.toLowerCase();
+  const current = currentRegistry();
 
+  // Every registry's sessions, so legacy tokens keep their history. Meeting numbers are
+  // counted within one registry, and ids can repeat across registries.
   const confirmedSessions = await prisma.session.findMany({
     where: { onchainStatus: CONFIRMED_STATUS },
-    select: { sessionIdOnchain: true, date: true, semester: true },
+    select: { registryAddress: true, sessionIdOnchain: true, date: true, semester: true },
   });
-  const meetingNumbers = buildMeetingNumberMap(confirmedSessions);
+  const meetingNumbers = new Map<string, Map<string, number>>();
+  for (const registry of new Set(confirmedSessions.map((s) => s.registryAddress))) {
+    meetingNumbers.set(registry, buildMeetingNumberMap(confirmedSessions.filter((s) => s.registryAddress === registry)));
+  }
 
   const member = await prisma.member.findUnique({
     where: { walletAddress },
@@ -230,18 +242,25 @@ export async function buildMemberVault(address: string): Promise<MemberVault> {
     return { walletAddress, found: false, tokenCount: 0, tokens: [] };
   }
 
-  const tokens: VaultToken[] = member.checkIns.map((c) => ({
-    tokenId: c.session.sessionIdOnchain,
-    sessionIdOnchain: c.session.sessionIdOnchain,
-    name: c.session.name,
-    date: c.session.date.toISOString(),
-    semester: c.session.semester,
-    meetingNumber: meetingNumbers.get(c.session.sessionIdOnchain) ?? 0,
-    mintStatus: c.mintStatus,
-    txHash: c.txHash,
-    imageUrl: semesterArtUrl(c.session.semester),
-    metadataUri: tokenMetadataUri(c.session.sessionIdOnchain),
-  }));
+  const tokens: VaultToken[] = member.checkIns.map((c) => {
+    const legacy = c.session.registryAddress !== current;
+    return {
+      // Ids repeat across registries, so a legacy token's id carries its registry.
+      tokenId: legacy ? `${c.session.registryAddress}:${c.session.sessionIdOnchain}` : c.session.sessionIdOnchain,
+      sessionIdOnchain: c.session.sessionIdOnchain,
+      registryAddress: c.session.registryAddress,
+      legacy,
+      name: c.session.name,
+      date: c.session.date.toISOString(),
+      semester: c.session.semester,
+      meetingNumber: meetingNumbers.get(c.session.registryAddress)?.get(c.session.sessionIdOnchain) ?? 0,
+      mintStatus: c.mintStatus,
+      txHash: c.txHash,
+      imageUrl: semesterArtUrl(c.session.semester),
+      // The base CID belongs to the current registry's contract.
+      metadataUri: legacy ? null : tokenMetadataUri(c.session.sessionIdOnchain),
+    };
+  });
 
   return { walletAddress, found: true, tokenCount: tokens.length, tokens };
 }
@@ -256,14 +275,12 @@ export interface SemesterStat {
 export interface PersonalStats {
   walletAddress: string;
   found: boolean;
-  foundingMember: boolean;
   tokensEarned: number;
   totalSessions: number;
   allTimeAttendancePct: number;
   currentSemester: string;
   currentSemesterTotal: number;
   currentSemesterAttendancePct: number;
-  statusTier: StatusTier;
   meetingsLast30Days: number;
   meetingsLast90Days: number;
   meetingsLast180Days: number;
@@ -271,7 +288,6 @@ export interface PersonalStats {
   longestStreak: number;
   lastSeen: string | null;
   semesterBreakdown: SemesterStat[];
-  badgeUrl: string;
 }
 
 export async function buildPersonalStats(
@@ -281,7 +297,7 @@ export async function buildPersonalStats(
   const walletAddress = address.toLowerCase();
 
   const confirmedSessions = await prisma.session.findMany({
-    where: { onchainStatus: CONFIRMED_STATUS },
+    where: currentSessions(),
     select: { sessionIdOnchain: true, date: true, semester: true },
     orderBy: { date: 'desc' },
   });
@@ -304,7 +320,7 @@ export async function buildPersonalStats(
     where: { walletAddress },
     include: {
       checkIns: {
-        where: { session: { onchainStatus: CONFIRMED_STATUS } },
+        where: { session: currentSessions() },
         include: { session: { select: { sessionIdOnchain: true, date: true, semester: true } } },
         orderBy: { checkedInAt: 'desc' },
       },
@@ -322,11 +338,9 @@ export async function buildPersonalStats(
     return {
       ...base,
       found: false,
-      foundingMember: false,
       tokensEarned: 0,
       allTimeAttendancePct: 0,
       currentSemesterAttendancePct: 0,
-      statusTier: tierFor(0),
       meetingsLast30Days: 0,
       meetingsLast90Days: 0,
       meetingsLast180Days: 0,
@@ -339,7 +353,6 @@ export async function buildPersonalStats(
         total: totalsBySemester.get(semester) ?? 0,
         pct: 0,
       })),
-      badgeUrl: tierBadgeUrl(badgeTierFor(tierFor(0), false)),
     };
   }
 
@@ -374,11 +387,9 @@ export async function buildPersonalStats(
   return {
     ...base,
     found: true,
-    foundingMember: member.foundingMember,
     tokensEarned,
     allTimeAttendancePct,
     currentSemesterAttendancePct: toPct(semesterAttended, currentSemesterTotal),
-    statusTier: tierFor(allTimeAttendancePct),
     meetingsLast30Days,
     meetingsLast90Days,
     meetingsLast180Days,
@@ -386,7 +397,6 @@ export async function buildPersonalStats(
     longestStreak,
     lastSeen: member.checkIns[0]?.checkedInAt.toISOString() ?? null,
     semesterBreakdown,
-    badgeUrl: tierBadgeUrl(badgeTierFor(tierFor(allTimeAttendancePct), member.foundingMember)),
   };
 }
 
@@ -446,7 +456,7 @@ export interface AdminOverview {
 export async function buildAdminOverview(now: number = Date.now()): Promise<AdminOverview> {
   const [sessions, members] = await Promise.all([
     prisma.session.findMany({
-      where: { onchainStatus: CONFIRMED_STATUS },
+      where: currentSessions(),
       select: {
         sessionIdOnchain: true,
         name: true,

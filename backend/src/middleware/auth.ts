@@ -1,5 +1,6 @@
 import { Request, Response, NextFunction } from 'express';
 import { PrivyClient, type User } from '@privy-io/server-auth';
+import { schoolEmailHash } from '../lib/email';
 import { resolveIdentity } from '../services/identity.service';
 import { AuthUser } from '../types';
 
@@ -47,9 +48,9 @@ export async function authMiddleware(
 
   const walletAddress = await resolveIdentity(user);
   if (!walletAddress) {
-    res.status(403).json({ error: { code: 'NO_WALLET', message: 'No embedded wallet on this account' } });
+    res.status(403).json({ error: { code: 'NO_WALLET', message: 'No smart wallet on this account' } });
     return;
   }
-  req.user = { privyUserId: user.id, walletAddress };
+  req.user = { privyUserId: user.id, walletAddress, schoolEmailHash: schoolEmailHash(user) };
   next();
 }

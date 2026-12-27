@@ -11,7 +11,9 @@ model Member {
   id             String   @id @default(cuid())
   walletAddress  String   @unique @map("wallet_address")
   privyUserId    String?  @unique @map("privy_user_id")
-  foundingMember Boolean  @default(false) @map("founding_member")
+  /// HMAC of the verified school inbox. Unique: one account per inbox. Kept if the email is unlinked.
+  emailHash      String?  @unique @map("email_hash")
+  verifiedAt     DateTime? @map("verified_at")
   username       String?  @unique
   avatarColor    Int?     @map("avatar_color")
   bio            String?
@@ -31,10 +33,14 @@ model Session {
   name             String
   date             DateTime
   semester         String
-  createdBy        String    @map("created_by")
+  /// Null for sessions mirrored from the registry; set only on legacy rows.
+  createdBy        String?   @map("created_by")
   txHash           String?   @map("tx_hash")
   closeTxHash      String?   @map("close_tx_hash")
   onchainStatus    TxStatus  @default(PENDING) @map("onchain_status")
+  /// The registry's officer sign-off. Only CONFIRMED sessions count in attendance stats.
+  /// Legacy rows predate sign-off and default to CONFIRMED.
+  signOffStatus    SignOffStatus @default(CONFIRMED) @map("sign_off_status")
   closedAt         DateTime? @map("closed_at")
   createdAt        DateTime  @default(now()) @map("created_at")
 
@@ -42,6 +48,13 @@ model Session {
 
   @@unique([registryAddress, sessionIdOnchain])
   @@map("sessions")
+}
+
+enum SignOffStatus {
+  OPEN
+  PENDING
+  CONFIRMED
+  REJECTED
 }
 
 enum TxStatus {
@@ -64,14 +77,4 @@ model CheckIn {
 
   @@unique([memberId, sessionId])
   @@map("check_ins")
-}
-
-model AdminRole {
-  id            String    @id @default(cuid())
-  walletAddress String    @map("wallet_address")
-  grantedBy     String    @map("granted_by")
-  grantedAt     DateTime  @default(now()) @map("granted_at")
-  revokedAt     DateTime? @map("revoked_at")
-
-  @@map("admin_roles")
 }

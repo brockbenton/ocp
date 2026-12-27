@@ -1,24 +1,10 @@
-// Minimal ABI for AttendanceRegistry — only functions and events used by the backend.
+// Minimal ABI for AttendanceRegistry, mirroring contracts/src/interfaces/IAttendanceRegistry.sol.
+// Only what the backend calls. Sessions are created and signed off by officer wallets, never here.
+
+/** `IAttendanceRegistry.Status`. Only `Open` accepts mints. */
+export const SESSION_STATUS = { Open: 0, Pending: 1, Confirmed: 2, Rejected: 3 } as const;
+
 export const ATTENDANCE_ABI = [
-  {
-    type: 'function',
-    name: 'createSession',
-    inputs: [
-      { name: 'id', type: 'uint256' },
-      { name: 'date', type: 'uint64' },
-      { name: 'name', type: 'string' },
-      { name: 'semester', type: 'string' },
-    ],
-    outputs: [],
-    stateMutability: 'nonpayable',
-  },
-  {
-    type: 'function',
-    name: 'closeSession',
-    inputs: [{ name: 'id', type: 'uint256' }],
-    outputs: [],
-    stateMutability: 'nonpayable',
-  },
   {
     type: 'function',
     name: 'mint',
@@ -39,9 +25,29 @@ export const ATTENDANCE_ABI = [
         type: 'tuple',
         components: [
           { name: 'date', type: 'uint64' },
+          { name: 'maxAttendees', type: 'uint16' },
+          { name: 'minted', type: 'uint16' },
           { name: 'name', type: 'string' },
           { name: 'semester', type: 'string' },
-          { name: 'active', type: 'bool' },
+          { name: 'metadataCid', type: 'string' },
+        ],
+      },
+    ],
+    stateMutability: 'view',
+  },
+  {
+    type: 'function',
+    name: 'getSignOff',
+    inputs: [{ name: 'id', type: 'uint256' }],
+    outputs: [
+      {
+        name: '',
+        type: 'tuple',
+        components: [
+          { name: 'closer', type: 'address' },
+          { name: 'confirmedAt', type: 'uint48' },
+          { name: 'count', type: 'uint16' },
+          { name: 'status', type: 'uint8' },
         ],
       },
     ],
@@ -68,46 +74,34 @@ export const ATTENDANCE_ABI = [
     stateMutability: 'view',
   },
   {
-    type: 'event',
-    name: 'SessionCreated',
+    type: 'function',
+    name: 'getRoleMemberCount',
+    inputs: [{ name: 'role', type: 'bytes32' }],
+    outputs: [{ name: '', type: 'uint256' }],
+    stateMutability: 'view',
+  },
+  {
+    type: 'function',
+    name: 'getRoleMember',
     inputs: [
-      { name: 'sessionId', type: 'uint256', indexed: true },
-      { name: 'date', type: 'uint64', indexed: false },
-      { name: 'name', type: 'string', indexed: false },
-      { name: 'semester', type: 'string', indexed: false },
+      { name: 'role', type: 'bytes32' },
+      { name: 'index', type: 'uint256' },
     ],
+    outputs: [{ name: '', type: 'address' }],
+    stateMutability: 'view',
   },
   {
-    type: 'event',
-    name: 'SessionClosed',
-    inputs: [{ name: 'sessionId', type: 'uint256', indexed: true }],
+    type: 'function',
+    name: 'standingOf',
+    inputs: [{ name: 'account', type: 'address' }],
+    outputs: [{ name: '', type: 'uint256' }],
+    stateMutability: 'view',
   },
-  {
-    type: 'event',
-    name: 'TokenMinted',
-    inputs: [
-      { name: 'to', type: 'address', indexed: true },
-      { name: 'sessionId', type: 'uint256', indexed: true },
-    ],
-  },
-  {
-    type: 'error',
-    name: 'SessionAlreadyExists',
-    inputs: [],
-  },
-  {
-    type: 'error',
-    name: 'SessionDoesNotExist',
-    inputs: [],
-  },
-  {
-    type: 'error',
-    name: 'SessionNotActive',
-    inputs: [],
-  },
-  {
-    type: 'error',
-    name: 'AlreadyCheckedIn',
-    inputs: [],
-  },
+  { type: 'error', name: 'SessionDoesNotExist', inputs: [] },
+  { type: 'error', name: 'SessionNotOpen', inputs: [] },
+  { type: 'error', name: 'SessionFull', inputs: [] },
+  { type: 'error', name: 'AlreadyCheckedIn', inputs: [] },
+  { type: 'error', name: 'InvalidRecipient', inputs: [] },
+  { type: 'error', name: 'MintingIsPaused', inputs: [{ name: 'pausedUntil', type: 'uint64' }] },
+  { type: 'error', name: 'AccessControlUnauthorizedAccount', inputs: [{ name: 'account', type: 'address' }, { name: 'neededRole', type: 'bytes32' }] },
 ] as const;

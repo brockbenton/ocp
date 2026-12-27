@@ -1,4 +1,4 @@
-import { publicClient, adminWalletClient, relayWalletClient, adminAccount, relayAccount, chain } from '../lib/contract';
+import { publicClient, relayWalletClient, relayAccount, chain } from '../lib/contract';
 import { ATTENDANCE_ABI } from '../lib/abi';
 import logger from '../lib/logger';
 
@@ -20,37 +20,7 @@ async function confirmTx(
   return hash;
 }
 
-export async function createSessionOnChain(
-  sessionIdOnchain: string,
-  date: Date,
-  name: string,
-  semester: string,
-): Promise<`0x${string}`> {
-  const hash = await adminWalletClient.writeContract({
-    address: contractAddress,
-    abi: ATTENDANCE_ABI,
-    functionName: 'createSession',
-    args: [BigInt(sessionIdOnchain), BigInt(Math.floor(date.getTime() / 1000)), name, semester],
-    account: adminAccount,
-    chain,
-  });
-
-  return confirmTx('createSession', hash, { sessionIdOnchain });
-}
-
-export async function closeSessionOnChain(sessionIdOnchain: string): Promise<`0x${string}`> {
-  const hash = await adminWalletClient.writeContract({
-    address: contractAddress,
-    abi: ATTENDANCE_ABI,
-    functionName: 'closeSession',
-    args: [BigInt(sessionIdOnchain)],
-    account: adminAccount,
-    chain,
-  });
-
-  return confirmTx('closeSession', hash, { sessionIdOnchain });
-}
-
+/** Mints an attendance token. `to` may be a smart wallet that is not deployed yet. */
 export async function mintOnChain(
   to: `0x${string}`,
   sessionIdOnchain: string,

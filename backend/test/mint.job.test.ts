@@ -1,4 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { BaseError, ContractFunctionRevertedError } from 'viem';
 
 vi.mock('../src/lib/prisma', () => ({
   default: { checkIn: { findUnique: vi.fn(), findMany: vi.fn(), update: vi.fn(), updateMany: vi.fn() } },
@@ -125,11 +126,66 @@ describe('processPendingMints (Postgres queue)', () => {
     vi.mocked(prisma.checkIn.findMany).mockResolvedValue([] as never);
     await processPendingMints(new Map([['ci1', { attempts: 1, notBefore: Date.now() + 60_000 }]]));
     expect(prisma.checkIn.findMany).toHaveBeenCalledWith(
-      expect.objectContaining({ where: { mintStatus: 'PENDING', id: { notIn: ['ci1'] } } }),
+      expect.objectContaining({ where: expect.objectContaining({ mintStatus: 'PENDING', id: { notIn: ['ci1'] } }) }),
     );
   });
 
   it('backs off exponentially', () => {
     expect([1, 2, 3].map(backoffMs)).toEqual([2000, 4000, 8000]);
+  });
+});
+
+describe('registry reverts', () => {
+  const row = {
+    id: 'ci1',
+    member: { walletAddress: DATA.memberAddress.toLowerCase() },
+    session: { sessionIdOnchain: DATA.sessionIdOnchain },
+  };
+  const revert = (errorName: string) => {
+    const err = new BaseError('reverted');
+    // walk() finds the revert in the cause chain, as it does for a viem contract error.
+    const cause = Object.create(ContractFunctionRevertedError.prototype) as ContractFunctionRevertedError;
+    Object.assign(cause, { data: { errorName, args: [] }, name: 'ContractFunctionRevertedError' });
+    (err as { cause: unknown }).cause = cause;
+    return err;
+  };
+
+  beforeEach(() => {
+    vi.mocked(prisma.checkIn.findMany).mockResolvedValue([row] as never);
+    vi.mocked(prisma.checkIn.findUnique).mockResolvedValue({ mintStatus: 'PENDING' } as never);
+    vi.mocked(tokenBalanceOnChain).mockResolvedValue(0n);
+  });
+
+  it.each(['SessionNotOpen', 'SessionDoesNotExist', 'SessionFull', 'InvalidRecipient'])(
+    'marks the check-in FAILED at once on %s, with no retry',
+    async (name) => {
+      vi.mocked(mintOnChain).mockRejectedValue(revert(name));
+      const retries = new Map();
+      await processPendingMints(retries);
+      expect(retries.size).toBe(0);
+      expect(prisma.checkIn.updateMany).toHaveBeenCalledWith(
+        expect.objectContaining({ data: { mintStatus: 'FAILED' } }),
+      );
+    },
+  );
+
+  it('keeps the check-in pending, without spending an attempt, while minting is paused', async () => {
+    vi.mocked(mintOnChain).mockRejectedValue(revert('MintingIsPaused'));
+    const retries = new Map();
+    await processPendingMints(retries);
+    expect(retries.get('ci1')).toMatchObject({ attempts: 0 });
+    expect(prisma.checkIn.updateMany).not.toHaveBeenCalled();
+  });
+});
+
+describe('legacy registry rows', () => {
+  it('are never picked up for minting on the current registry', async () => {
+    vi.mocked(prisma.checkIn.findMany).mockResolvedValue([] as never);
+    await processPendingMints(new Map());
+    expect(prisma.checkIn.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: expect.objectContaining({ session: { registryAddress: '0x0000000000000000000000000000000000000001' } }),
+      }),
+    );
   });
 });

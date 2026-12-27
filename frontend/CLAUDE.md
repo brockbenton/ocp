@@ -8,7 +8,7 @@ See `../README.md` for the design. Voting power is called **Standing**.
 - **Next.js 14** (App Router, `app/` directory)
 - **TypeScript** — strict mode, no `any`
 - **Tailwind CSS** — UI primitives live in `components/ui/`
-- **Privy** (`@privy-io/react-auth`) — wallet connection, social login, embedded wallets
+- **Privy** (`@privy-io/react-auth`) — wallet connection, social login, Coinbase Smart Wallets (`SmartWalletsProvider`); officers send registry calls from their smart wallet, never through the backend
 - **viem** — chain definitions and typed addresses
 - **TanStack Query** (`@tanstack/react-query`) — all async data fetching and caching
 
@@ -45,7 +45,9 @@ frontend/
 - Query keys are defined as constants in `lib/api/queryKeys.ts`.
 
 ### Contract Interaction
-- The frontend does not read or write the contract today. Minting goes through the backend relay.
+- Check-ins are signed (EIP-712) and the backend relay mints. Members' only direct writes are Governor calls (`hooks/useGovernorWrite.ts`: vote, propose, queue, execute), sent from their own smart wallet, never on their behalf.
+- Officers send their own registry calls from their own smart wallet (`hooks/useOfficerActions.ts`); the paymaster pays gas, and the backend only reads the result. Live reads (pause state, proposals, votes) use `lib/chain.ts`. Proposals come from the Governor's `ProposalCreated` logs (`lib/governance/read.ts`), not the backend; the ABI slice is `lib/governor.ts`.
+- Never enable Privy delegated actions or session signers.
 - The contract address comes from `CONTRACT_ADDRESS` in `lib/constants.ts` (env var, never hardcoded).
 
 ### Auth / Wallet
@@ -70,5 +72,9 @@ frontend/
 NEXT_PUBLIC_PRIVY_APP_ID
 NEXT_PUBLIC_CONTRACT_ADDRESS
 NEXT_PUBLIC_API_URL
+NEXT_PUBLIC_RPC_URL   # optional; overrides the public Base Sepolia RPC for live reads
+NEXT_PUBLIC_GOVERNOR_ADDRESS     # optional; governance pages stay off without it and the start block
+NEXT_PUBLIC_TIMELOCK_ADDRESS     # optional
+NEXT_PUBLIC_GOVERNOR_START_BLOCK # the Governor's deploy block; proposals are read from logs from here
 ```
 

@@ -1,6 +1,7 @@
 import 'dotenv/config';
 import { createApp } from './app';
 import { startMintWorker } from './jobs/mint.job';
+import { startSignOffSync } from './jobs/signoff.job';
 import logger from './lib/logger';
 import { adoptUnscopedSessions } from './lib/session';
 
@@ -9,9 +10,10 @@ const required = [
   'ALCHEMY_API_KEY',
   'CONTRACT_ADDRESS',
   'RELAY_PRIVATE_KEY',
-  'ADMIN_SIGNER_PRIVATE_KEY',
+  'QR_SIGNER_PRIVATE_KEY',
   'PRIVY_APP_ID',
   'PRIVY_APP_SECRET',
+  'EMAIL_HASH_SECRET',
   'CORS_ORIGINS',
 ] as const;
 
@@ -37,6 +39,7 @@ adoptUnscopedSessions()
     app.listen(PORT, () => {
       logger.info({ msg: `Backend listening on port ${PORT}` });
       startMintWorker();
+      startSignOffSync();
     });
   })
   .catch((err: Error) => {

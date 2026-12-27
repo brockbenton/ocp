@@ -1,6 +1,8 @@
 export interface AuthUser {
   privyUserId: string;
-  walletAddress: string; // lowercase, the user's Privy embedded wallet (see identity.service)
+  /** HMAC of the user's verified school inbox, or null. The raw email never leaves auth. */
+  schoolEmailHash: string | null;
+  walletAddress: string; // lowercase, the user's Coinbase Smart Wallet (see identity.service)
 }
 
 export interface QRPayload {

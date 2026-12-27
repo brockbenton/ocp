@@ -4,7 +4,7 @@ export const dynamic = 'force-dynamic';
 
 import { useEffect, useMemo, useState } from 'react';
 import { usePrivy } from '@privy-io/react-auth';
-import { useEmbeddedAddress } from '@/hooks/useProfile';
+import { useWalletAddress } from '@/hooks/useProfile';
 import { useRouter } from 'next/navigation';
 import { useQuery } from '@tanstack/react-query';
 import Link from 'next/link';
@@ -82,7 +82,7 @@ export default function VaultPage() {
     if (ready && !authenticated) router.replace('/');
   }, [ready, authenticated, router]);
 
-  const address = useEmbeddedAddress();
+  const address = useWalletAddress();
 
   const { data, isLoading, error, refetch } = useQuery({
     queryKey: queryKeys.memberVault(address ?? ''),
@@ -271,7 +271,16 @@ function VaultTile({ token, onSelect }: VaultTileProps) {
         color={colorNameForTopic(token.name)}
         onClick={() => onSelect(token)}
       />
-      {token.mintStatus !== 'CONFIRMED' && <MintStatusBadge status={token.mintStatus} />}
+      {token.legacy ? (
+        <span
+          className="absolute right-2 top-2 rounded bg-raised px-1.5 py-0.5 font-mono text-[10px] text-content-secondary"
+          title="From the earlier attendance contract. It carries no Standing."
+        >
+          Legacy
+        </span>
+      ) : (
+        token.mintStatus !== 'CONFIRMED' && <MintStatusBadge status={token.mintStatus} />
+      )}
     </div>
   );
 }

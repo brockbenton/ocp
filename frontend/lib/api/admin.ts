@@ -60,44 +60,12 @@ export async function getSessionAttendees(sessionId: string, token: string): Pro
   return apiRequest<Attendee[]>(`/admin/sessions/${encodeURIComponent(sessionId)}/attendees`, { token });
 }
 
-export interface CreateSessionParams {
-  sessionId: string;
-  date: string;
-  name: string;
-}
-
-export async function createSession(params: CreateSessionParams, token: string): Promise<Session> {
-  return apiRequest<Session>('/sessions', {
-    method: 'POST',
-    body: JSON.stringify(params),
-    token,
-  });
-}
-
-export async function closeSession(sessionId: string, token: string): Promise<Session> {
-  return apiRequest<Session>(`/sessions/${encodeURIComponent(sessionId)}/close`, {
-    method: 'POST',
-    token,
-  });
-}
-
 export async function getSession(sessionId: string, token: string): Promise<Session> {
   return apiRequest<Session>(`/sessions/${encodeURIComponent(sessionId)}`, { token });
 }
 
 export async function listAdminMembers(token: string): Promise<MembersListResponse> {
   return apiRequest<MembersListResponse>('/admin/members', { token });
-}
-
-export async function toggleFoundingMember(
-  memberId: string,
-  founding: boolean,
-  token: string,
-): Promise<void> {
-  await apiRequest<{ id: string; walletAddress: string; foundingMember: boolean }>(
-    `/admin/members/${encodeURIComponent(memberId)}/founding-member`,
-    { method: 'PATCH', body: JSON.stringify({ founding }), token },
-  );
 }
 
 export async function listAdminRoles(token: string): Promise<AdminRole[]> {
