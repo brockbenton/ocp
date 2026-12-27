@@ -7,6 +7,8 @@ import MobileTabBar from '@/components/shared/MobileTabBar';
 import PageContainer from '@/components/shared/PageContainer';
 import LoadError from '@/components/shared/LoadError';
 import { Card, Eyebrow } from '@/components/ui';
+import ExecutionPanel from '@/components/features/governance/ExecutionPanel';
+import VotePanel from '@/components/features/governance/VotePanel';
 import StateBadge from '@/components/features/governance/StateBadge';
 import TallyBar from '@/components/features/governance/TallyBar';
 import { useProposalLive, useProposals } from '@/hooks/useGovernance';
@@ -106,6 +108,8 @@ function ProposalDetail({ proposal }: ProposalDetailProps) {
             <p className="text-sm text-content-secondary">Loading…</p>
           )}
         </Card>
+        {live && <VotePanel proposal={proposal} live={live} />}
+        {live && <ExecutionPanel proposal={proposal} live={live} />}
         <Card className="p-5">
           <Eyebrow className="mb-3">Timeline</Eyebrow>
           <Timeline proposal={proposal} live={live} now={now} />
