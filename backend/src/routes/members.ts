@@ -7,10 +7,11 @@ import { validate } from '../middleware/validate';
 import prisma from '../lib/prisma';
 import logger from '../lib/logger';
 import {
-  buildMemberStats,
   buildMemberVault,
   buildPersonalStats,
 } from '../services/stats.service';
+import { buildLeaderboard } from '../services/leaderboard.service';
+import { standingOf, formatStanding } from '../services/standing.service';
 import { findOrCreateMember } from '../services/identity.service';
 
 const router = Router();
@@ -96,19 +97,36 @@ router.patch(
 );
 
 // ── GET /api/v1/members ───────────────────────────────────────────────────
-// Public directory — unauthenticated, so linkedAccount (email/social PII) is
-// stripped here; only the auth-gated /admin/members endpoint returns it.
+// Public leaderboard, ranked by the registry's Standing. Unauthenticated, so it carries
+// wallet addresses and attendance only: no email, linked account, id or join date.
 
 router.get('/', async (_req: Request, res: Response): Promise<void> => {
-  const { members, totalSessions, currentSemester } = await buildMemberStats(false);
+  try {
+    res.json({ data: { members: await buildLeaderboard() } });
+  } catch (err) {
+    logger.error({ msg: 'Leaderboard read failed', err: (err as Error).message });
+    res.status(503).json({ error: { code: 'CHAIN_UNAVAILABLE', message: 'Could not read Standing from the registry' } });
+  }
+});
 
-  // joinedAt is account metadata rather than attendance, so it stays behind the
-  // admin gate alongside linkedAccount and the internal id.
-  const publicMembers = members.map(
-    ({ linkedAccount: _linkedAccount, id: _id, joinedAt: _joinedAt, ...rest }) => rest,
-  );
+// ── GET /api/v1/members/:address/standing ───────────────────────────────────
+// One account's Standing, read from the registry (cached for 30 s).
 
-  res.json({ data: { members: publicMembers, totalSessions, currentSemester } });
+router.get('/:address/standing', async (req: Request, res: Response): Promise<void> => {
+  const { address } = req.params;
+  if (!isAddress(address)) {
+    res.status(400).json({ error: { code: 'BAD_REQUEST', message: 'Invalid wallet address' } });
+    return;
+  }
+  try {
+    const standing = await standingOf(address);
+    res.json({
+      data: { walletAddress: address.toLowerCase(), standing: standing.toString(), standingFormatted: formatStanding(standing) },
+    });
+  } catch (err) {
+    logger.error({ msg: 'Standing read failed', err: (err as Error).message });
+    res.status(503).json({ error: { code: 'CHAIN_UNAVAILABLE', message: 'Could not read Standing from the registry' } });
+  }
 });
 
 // ── GET /api/v1/members/:address/tokens ─────────────────────────────────────
