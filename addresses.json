@@ -1,5 +1,11 @@
 {
   "AttendanceRegistry": {
-    "base-sepolia": "0x7bEf8C32157C0A40A51b9bebeb7B36f236316192"
+    "base-sepolia": "0xb8AFD44e711C3BA93c849E432b3a765bC4f5B549"
+  },
+  "ClubGovernor": {
+    "base-sepolia": "0x5a808d94f11D54f1C99E1eE51C9764130732f454"
+  },
+  "ClubTimelock": {
+    "base-sepolia": "0xA1B4feAeA345B0236Fe11c848701350FeAF9E885"
   }
 }
