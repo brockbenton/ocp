@@ -48,4 +48,14 @@ export const CHAIN = baseSepolia;
 // Deployed registry, from env; next.config.mjs fails the build without it because
 // check-in signatures are bound to this address.
 export const CONTRACT_ADDRESS = process.env.NEXT_PUBLIC_CONTRACT_ADDRESS as `0x${string}`;
+// Governance contracts, from env. They are optional so the rest of the app builds without
+// them; the governance pages say so when they are missing.
+function optionalAddress(value: string | undefined): `0x${string}` | undefined {
+  return /^0x[0-9a-fA-F]{40}$/.test(value ?? '') ? (value as `0x${string}`) : undefined;
+}
+export const GOVERNOR_ADDRESS = optionalAddress(process.env.NEXT_PUBLIC_GOVERNOR_ADDRESS);
+export const TIMELOCK_ADDRESS = optionalAddress(process.env.NEXT_PUBLIC_TIMELOCK_ADDRESS);
+// First block of the Governor, so the proposal scan does not start at genesis.
+export const GOVERNOR_START_BLOCK = BigInt(/^\d+$/.test(process.env.NEXT_PUBLIC_GOVERNOR_START_BLOCK ?? '') ? process.env.NEXT_PUBLIC_GOVERNOR_START_BLOCK! : '0');
+
 export const CONTRACT_EXPLORER_URL = `${BASESCAN_URL}/address/${CONTRACT_ADDRESS}`;
