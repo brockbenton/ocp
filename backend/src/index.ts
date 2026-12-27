@@ -12,6 +12,7 @@ const required = [
   'QR_SIGNER_PRIVATE_KEY',
   'PRIVY_APP_ID',
   'PRIVY_APP_SECRET',
+  'EMAIL_HASH_SECRET',
   'CORS_ORIGINS',
 ] as const;
 

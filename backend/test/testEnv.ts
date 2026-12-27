@@ -9,6 +9,7 @@ export const TEST_ENV: Record<string, string> = {
   RELAY_PRIVATE_KEY: '0x59c6995e998f97a5a0044966f0945389dc9e86dae88c7a8412f4603b6b78690d',
   QR_SIGNER_PRIVATE_KEY: '0x5de4111afa1a4b94908f83103eb1f1706367c2e68ca870fc3fb9a804cdab365a',
   PRIVY_APP_ID: 'test-app-id',
+  EMAIL_HASH_SECRET: 'test-email-hash-secret',
   PRIVY_APP_SECRET: 'test-app-secret',
   CHAIN_ID: '84532',
   OFFICIAL_MEMBER_THRESHOLD: '75',

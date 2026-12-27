@@ -40,6 +40,13 @@ router.post(
       return;
     }
 
+    // 1b. Only verified school accounts earn. Checked before any chain call.
+    const emailHash = req.user!.schoolEmailHash;
+    if (!emailHash) {
+      res.status(403).json({ error: { code: 'EMAIL_NOT_VERIFIED', message: 'Sign in with your colorado.edu email to check in' } });
+      return;
+    }
+
     // 2. Verify the QR payload (admin signature + expiry)
     let qr: Awaited<ReturnType<typeof verifyQR>>;
     try {
@@ -101,7 +108,25 @@ router.post(
     const { session } = found;
 
     // 6. Find or create the member record
-    const member = await findOrCreateMember(privyWalletAddress, req.user!.privyUserId);
+    let member = await findOrCreateMember(privyWalletAddress, req.user!.privyUserId);
+
+    //    One account per inbox: the first account to check in claims the hash, and the
+    //    account stays pinned to it. Another account on the same inbox is refused.
+    if (member.emailHash && member.emailHash !== emailHash) {
+      res.status(403).json({ error: { code: 'EMAIL_CHANGED', message: 'This account is tied to a different school email' } });
+      return;
+    }
+    if (!member.emailHash) {
+      try {
+        member = await prisma.member.update({ where: { id: member.id }, data: { emailHash, verifiedAt: new Date() } });
+      } catch (err: unknown) {
+        if ((err as { code?: string }).code === 'P2002') {
+          res.status(409).json({ error: { code: 'EMAIL_ALREADY_USED', message: 'Another account already uses this school email' } });
+          return;
+        }
+        throw err;
+      }
+    }
 
     // 7. Create the check-in record.
     //    @@unique([memberId, sessionId]) prevents duplicate check-ins.
