@@ -14,6 +14,8 @@ import { useWalletAddress } from '@/hooks/useProfile';
 import LoadError from '@/components/shared/LoadError';
 import type { LeaderboardEntry } from '@/types';
 import { CLUB_NAME } from '@/lib/constants';
+import StandingNote from '@/components/features/standing/StandingNote';
+import { formatAsOf } from '@/lib/standing';
 
 const CLUB_SUBTITLE = `${CLUB_NAME} · ranked by Standing.`;
 const PODIUM_COUNT = 3;
@@ -61,6 +63,7 @@ function PodiumCard({
         <MonoNum className="mt-3.5 block text-[26px] font-bold leading-none">
           {entry.standing}
         </MonoNum>
+        <div className="mt-1 text-[11px] text-content-secondary">Standing</div>
       </div>
     );
   }
@@ -77,6 +80,7 @@ function PodiumCard({
       <MonoNum className="mt-3.5 block text-[22px] font-bold leading-none">
         {entry.standing}
       </MonoNum>
+      <div className="mt-1 text-[11px] text-content-secondary">Standing</div>
     </div>
   );
 }
@@ -194,12 +198,13 @@ function MobileSkeleton() {
 
 export default function LeaderboardPage() {
   const address = useWalletAddress();
-  const { data, isLoading, error, refetch } = useQuery({
+  const { data, isLoading, error, refetch, dataUpdatedAt } = useQuery({
     queryKey: queryKeys.leaderboard(address),
     queryFn: () => getLeaderboard(address),
   });
 
   const entries = data ?? [];
+  const asOf = formatAsOf(dataUpdatedAt);
   const hasPodium = entries.length >= PODIUM_COUNT;
   const podium = hasPodium ? entries.slice(0, PODIUM_COUNT) : [];
   const rows = hasPodium ? entries.slice(PODIUM_COUNT) : entries;
@@ -218,7 +223,8 @@ export default function LeaderboardPage() {
         <div className="mb-6 flex flex-col gap-4 md:flex-row md:items-end md:justify-between">
           <div>
             <h1 className="mb-2 text-[30px] font-medium leading-9">Leaderboard</h1>
-            <p className="text-sm leading-5 text-content-secondary">{CLUB_SUBTITLE}</p>
+            <p className="mb-3 text-sm leading-5 text-content-secondary">{CLUB_SUBTITLE}</p>
+            <StandingNote asOf={asOf} className="max-w-xl text-xs leading-[18px] text-content-secondary" />
           </div>
         </div>
 
@@ -251,7 +257,7 @@ export default function LeaderboardPage() {
                 <div className={cn(TABLE_COLS, 'bg-raised px-5 py-3')}>
                   <span className={HEADER_CELL}>Rank</span>
                   <span className={HEADER_CELL}>Member</span>
-                  <span className={cn(HEADER_CELL, 'text-right')}>Attended</span>
+                  <span className={cn(HEADER_CELL, 'text-right')}>Lifetime attended</span>
                   <span className={cn(HEADER_CELL, 'text-right')}>Standing</span>
                 </div>
                 {rows.map((entry) => (
@@ -265,6 +271,7 @@ export default function LeaderboardPage() {
 
       <div className="px-5 pb-24 pt-5 md:hidden">
         <h1 className="text-[22px] font-medium leading-[28px]">Leaderboard</h1>
+        <StandingNote asOf={asOf} className="mt-2 text-xs leading-[18px] text-content-secondary" />
 
         {error ? (
           <LoadError what="leaderboard" onRetry={() => void refetch()} />

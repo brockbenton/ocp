@@ -3,7 +3,6 @@ import {
   Attendee,
   Session,
   MembersListResponse,
-  AdminRole,
   AdminOverview,
   AdminMe,
 } from '@/types';
@@ -67,11 +66,6 @@ export async function getSession(sessionId: string, token: string): Promise<Sess
 export async function listAdminMembers(token: string): Promise<MembersListResponse> {
   return apiRequest<MembersListResponse>('/admin/members', { token });
 }
-
-export async function listAdminRoles(token: string): Promise<AdminRole[]> {
-  return apiRequest<AdminRole[]>('/admin/roles', { token });
-}
-
 // A request that never settles would stall the projector's refresh, so it is abandoned.
 const QR_REQUEST_TIMEOUT_MS = 15_000;
 

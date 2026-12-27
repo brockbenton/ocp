@@ -10,11 +10,11 @@ export const queryKeys = {
   sessionAttendees: (sessionId: string) => ['admin', 'sessions', sessionId, 'attendees'] as const,
   sessionQR: (sessionId: string) => ['session', sessionId, 'qr'] as const,
   adminMembers: () => ['admin', 'members'] as const,
-  adminRoles: () => ['admin', 'roles'] as const,
   adminMe: (userId?: string) => ['admin', 'me', userId ?? 'anon'] as const,
   adminOverview: () => ['admin', 'overview'] as const,
   memberVault: (address: string) => ['member', address, 'vault'] as const,
   memberStats: (address: string) => ['member', address, 'stats'] as const,
   myProfile: (userId?: string) => ['member', 'me', 'profile', userId ?? 'anon'] as const,
+  standing: (address: string) => ['member', address, 'standing'] as const,
   leaderboard: (viewer?: string) => ['leaderboard', viewer ?? 'anon'] as const,
 } as const;

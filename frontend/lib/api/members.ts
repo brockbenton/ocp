@@ -44,3 +44,15 @@ export async function getLeaderboard(viewerAddress?: string): Promise<Leaderboar
     isYou: member.walletAddress.toLowerCase() === viewerAddress?.toLowerCase(),
   }));
 }
+
+export interface MemberStanding {
+  walletAddress: string;
+  /** Raw 18-decimal fixed point. */
+  standing: string;
+  standingFormatted: string;
+}
+
+/** One account's Standing, read from the registry by the backend. */
+export async function getMemberStanding(address: string): Promise<MemberStanding> {
+  return apiRequest<MemberStanding>(`/members/${encodeURIComponent(address)}/standing`);
+}
