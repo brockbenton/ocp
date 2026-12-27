@@ -11,6 +11,14 @@ const START_CHUNK = BigInt(10_000);
 const MIN_CHUNK = BigInt(250);
 const ONE = BigInt(1);
 
+/** Set after the first poll of this process, so a start block configured later is honoured once. */
+let checkedStart = false;
+
+/** For tests: forget that this process already checked the configured start block. */
+export function resetStartCheck(): void {
+  checkedStart = false;
+}
+
 /** First block to read when no cursor exists yet: the registry's deployment block. */
 function startBlock(): bigint | null {
   const raw = process.env.REGISTRY_START_BLOCK;
@@ -55,7 +63,17 @@ export async function indexOnce(): Promise<number> {
   let next: bigint;
   if (cursor) {
     next = cursor.lastBlock + ONE;
+    // A cursor made at the head (start block unset on first boot) would hide history for good.
+    // When a deployment block is configured, read from it once per process: every session is
+    // rewritten from the chain, so re-reading is safe.
+    const start = checkedStart ? null : startBlock();
+    checkedStart = true;
+    if (start !== null && start < next) {
+      logger.info({ msg: 'Re-reading registry history from REGISTRY_START_BLOCK', from: start.toString() });
+      next = start;
+    }
   } else {
+    checkedStart = true;
     const start = startBlock();
     if (start === null) {
       // No deployment block configured: begin at the head. Earlier sessions are still
@@ -80,8 +98,14 @@ export async function indexOnce(): Promise<number> {
       else if (!creators.has(id)) creators.set(id, undefined);
     }
     for (const [id, createdBy] of creators) {
-      await mirrorSession(id, createdBy);
-      refreshed++;
+      // One unreadable session must not stall every later one. It is refreshed again whenever
+      // someone opens it, checks in, or the sign-off job runs.
+      try {
+        await mirrorSession(id, createdBy);
+        refreshed++;
+      } catch (err) {
+        logger.error({ msg: 'Indexer could not refresh a session; skipping it', sessionId: id, err: (err as Error).message });
+      }
     }
 
     // The cursor moves only after every session in the range is stored.
