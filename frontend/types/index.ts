@@ -8,7 +8,10 @@ export interface Session {
   name: string;
   date: string;
   semester: string;
-  createdBy: string;
+  /** Null for sessions mirrored from the registry. */
+  createdBy: string | null;
+  /** The registry's officer sign-off. Only CONFIRMED sessions count toward Standing. */
+  signOffStatus: 'OPEN' | 'PENDING' | 'CONFIRMED' | 'REJECTED';
   txHash: string | null;
   closeTxHash: string | null;
   onchainStatus: 'PENDING' | 'CONFIRMED' | 'FAILED';

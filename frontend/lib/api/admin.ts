@@ -60,27 +60,6 @@ export async function getSessionAttendees(sessionId: string, token: string): Pro
   return apiRequest<Attendee[]>(`/admin/sessions/${encodeURIComponent(sessionId)}/attendees`, { token });
 }
 
-export interface CreateSessionParams {
-  sessionId: string;
-  date: string;
-  name: string;
-}
-
-export async function createSession(params: CreateSessionParams, token: string): Promise<Session> {
-  return apiRequest<Session>('/sessions', {
-    method: 'POST',
-    body: JSON.stringify(params),
-    token,
-  });
-}
-
-export async function closeSession(sessionId: string, token: string): Promise<Session> {
-  return apiRequest<Session>(`/sessions/${encodeURIComponent(sessionId)}/close`, {
-    method: 'POST',
-    token,
-  });
-}
-
 export async function getSession(sessionId: string, token: string): Promise<Session> {
   return apiRequest<Session>(`/sessions/${encodeURIComponent(sessionId)}`, { token });
 }

@@ -1,6 +1,11 @@
 export const queryKeys = {
   session: (id: string) => ['session', id] as const,
   checkIn: (checkInId: string) => ['checkIn', checkInId] as const,
+  registryPause: (officer?: string, minBlock?: string) => ['registry', 'pause', officer ?? 'anon', minBlock ?? 'latest'] as const,
+  governance: () => ['governance'] as const,
+  proposerEligibility: (viewer?: string) => ['governance', 'eligibility', viewer ?? 'anon'] as const,
+  proposals: () => ['governance', 'proposals'] as const,
+  proposalLive: (id?: string, viewer?: string) => ['governance', 'live', id ?? 'none', viewer ?? 'anon'] as const,
   adminSessions: () => ['admin', 'sessions'] as const,
   sessionAttendees: (sessionId: string) => ['admin', 'sessions', sessionId, 'attendees'] as const,
   sessionQR: (sessionId: string) => ['session', sessionId, 'qr'] as const,

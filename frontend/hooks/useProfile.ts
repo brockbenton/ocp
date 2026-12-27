@@ -6,7 +6,7 @@ import { getMyProfile, updateMyProfile, type ProfilePatch } from '@/lib/api/prof
 import { queryKeys } from '@/lib/api/queryKeys';
 import { requireIdentityToken, retryUnlessForbidden } from '@/lib/api/client';
 import { shortenAddress } from '@/lib/address';
-import { embeddedAddressOf } from '@/lib/identity';
+import { smartWalletOf } from '@/lib/identity';
 
 export function useProfile() {
   const { ready, authenticated, user } = usePrivy();
@@ -29,17 +29,17 @@ export function useUpdateProfile() {
   });
 }
 
-/** The signed-in member's identity wallet. The backend's answer wins once it loads. */
-export function useEmbeddedAddress(): string | undefined {
+/** The signed-in member's identity: their smart wallet. The backend's answer wins once it loads. */
+export function useWalletAddress(): string | undefined {
   const { user } = usePrivy();
   const { data: profile } = useProfile();
-  return profile?.walletAddress ?? embeddedAddressOf(user);
+  return profile?.walletAddress ?? smartWalletOf(user);
 }
 
 // Never the raw email: chosen username → shortened wallet → generic fallback.
 export function useDisplayName(): string {
   const { data: profile } = useProfile();
-  const address = useEmbeddedAddress();
+  const address = useWalletAddress();
   if (profile?.username) return profile.username;
   if (address) return shortenAddress(address);
   return 'Member';
