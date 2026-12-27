@@ -1,4 +1,4 @@
-import { getAddress } from 'viem';
+import { getAddress, zeroAddress } from 'viem';
 import { publicClient } from '../lib/contract';
 import { ATTENDANCE_ABI, SESSION_STATUS } from '../lib/abi';
 import { ADMIN_ROLE } from '../lib/roles';
@@ -38,10 +38,19 @@ export interface OnchainSession {
   open: boolean;
   /** The officer sign-off state; only CONFIRMED sessions count toward Standing. */
   signOff: SignOffState;
+  /** The officer who closed it, once someone has. */
+  closer: string | null;
 }
 
-export type SignOffState = 'OPEN' | 'PENDING' | 'CONFIRMED' | 'REJECTED';
-const SIGN_OFF_STATES: SignOffState[] = ['OPEN', 'PENDING', 'CONFIRMED', 'REJECTED'];
+export type SignOffState = 'OPEN' | 'PENDING' | 'CONFIRMED' | 'REJECTED' | 'VOIDED';
+const SIGN_OFF_STATES: SignOffState[] = ['OPEN', 'PENDING', 'CONFIRMED', 'REJECTED', 'VOIDED'];
+
+/** An unknown status is an error: guessing one could count or hide a session wrongly. */
+function signOffState(status: number): SignOffState {
+  const state = SIGN_OFF_STATES[status];
+  if (!state) throw new Error(`Unknown sign-off status ${status} from the registry`);
+  return state;
+}
 
 /** A session as the registry holds it, or null when it does not exist. */
 export async function readSessionOnChain(sessionIdOnchain: string): Promise<OnchainSession | null> {
@@ -58,6 +67,7 @@ export async function readSessionOnChain(sessionIdOnchain: string): Promise<Onch
     maxAttendees: session.maxAttendees,
     minted: session.minted,
     open: signOff.status === SESSION_STATUS.Open,
-    signOff: SIGN_OFF_STATES[signOff.status] ?? 'PENDING',
+    signOff: signOffState(signOff.status),
+    closer: signOff.closer === zeroAddress ? null : signOff.closer.toLowerCase(),
   };
 }
