@@ -7,7 +7,8 @@ const SYNC_INTERVAL_MS = 60_000;
 /**
  * Re-reads every session on the current registry that officers have not finished signing
  * off, so a confirmed or rejected session reaches the stats within a minute. CONFIRMED and
- * REJECTED are final on-chain, so those rows are never read again. Returns how many changed.
+ * REJECTED are not polled. A Confirmed session can still be voided by governance; the
+ * indexer picks that up from the SessionVoided event. Returns how many changed.
  */
 export async function syncSignOffs(): Promise<number> {
   const open = await prisma.session.findMany({

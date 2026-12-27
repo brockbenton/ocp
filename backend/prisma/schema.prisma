@@ -61,6 +61,7 @@ enum SignOffStatus {
   PENDING
   CONFIRMED
   REJECTED
+  VOIDED
 }
 
 enum TxStatus {

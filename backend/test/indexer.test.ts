@@ -6,9 +6,15 @@ const CREATOR = '0x2222222222222222222222222222222222222222';
 const CLOSER = '0x3333333333333333333333333333333333333333';
 
 const chain = vi.hoisted(() => ({
+  failReads: false,
+  failId: null as string | null,
   sessions: new Map<string, { signOff: string; closer: string | null; name: string }>(),
 }));
 
+vi.mock('../src/services/standing.service', () => ({
+  standingsOf: async (a: string[]) => new Map(a.map((x) => [x.toLowerCase(), 0n] as const)),
+  formatStanding: () => '0',
+}));
 vi.mock('@privy-io/server-auth', () => ({
   PrivyClient: class {
     async getUser() {
@@ -26,6 +32,7 @@ vi.mock('../src/services/onchain.service', () => ({
   hasAdminRoleOnChain: async () => true,
   tokenBalanceOnChain: async () => 0n,
   readSessionOnChain: async (id: string) => {
+    if (chain.failReads || chain.failId === id) throw new Error('RPC unavailable');
     const s = chain.sessions.get(id);
     if (!s) return null;
     return {
@@ -44,7 +51,8 @@ vi.mock('../src/services/onchain.service', () => ({
 import prisma from '../src/lib/prisma';
 import { publicClient } from '../src/lib/contract';
 import { currentRegistry } from '../src/lib/session';
-import { indexOnce } from '../src/services/indexer.service';
+import { indexOnce, resetStartCheck } from '../src/services/indexer.service';
+import { buildMemberStats } from '../src/services/stats.service';
 import { createApp } from '../src/app';
 
 const app = createApp();
@@ -60,6 +68,8 @@ beforeEach(async () => {
   await cleanUp();
   chain.sessions.clear();
   vi.restoreAllMocks();
+  vi.unstubAllEnvs();
+  resetStartCheck();
 });
 afterAll(cleanUp);
 
@@ -111,13 +121,36 @@ describe('session indexer', () => {
     expect(row).toMatchObject({ signOffStatus: 'CONFIRMED', closer: CLOSER, createdBy: CREATOR });
   });
 
-  it('does not advance the cursor when a session cannot be stored', async () => {
-    chain.sessions.set('987101', { signOff: 'OPEN', closer: null, name: 'x' });
+  it('skips a session it cannot read so the rest of the range is still indexed', async () => {
+    chain.sessions.set('987102', { signOff: 'OPEN', closer: null, name: 'Readable' });
     vi.stubEnv('REGISTRY_START_BLOCK', '100');
-    stubChain(110, [log('SessionCreated', '987101', { createdBy: CREATOR })]);
-    vi.spyOn(prisma.session, 'upsert').mockRejectedValueOnce(new Error('db down'));
-    await expect(indexOnce()).rejects.toThrow('db down');
-    expect(await prisma.indexerCursor.findUnique({ where: { registryAddress: currentRegistry() } })).toBeNull();
+    stubChain(110, [log('SessionCreated', '987101', { createdBy: CREATOR }), log('SessionCreated', '987102', { createdBy: CREATOR })]);
+
+    // Reading 987101 fails; 987102 must still be stored and the cursor must still move.
+    chain.failId = '987101';
+    try {
+      expect(await indexOnce()).toBe(1);
+    } finally {
+      chain.failId = null;
+    }
+    expect(await prisma.session.findFirst({ where: { registryAddress: currentRegistry(), sessionIdOnchain: '987102' } })).not.toBeNull();
+    const cursor = await prisma.indexerCursor.findUniqueOrThrow({ where: { registryAddress: currentRegistry() } });
+    expect(cursor.lastBlock).toBe(BigInt(110));
+  });
+
+  it('reads history once when a start block is configured after a head cursor was made', async () => {
+    vi.stubEnv('REGISTRY_START_BLOCK', '');
+    stubChain(500, []);
+    await indexOnce();
+
+    chain.sessions.set('987101', { signOff: 'OPEN', closer: null, name: 'Old' });
+    vi.stubEnv('REGISTRY_START_BLOCK', '100');
+    resetStartCheck(); // a restart
+    const getLogs = stubChain(510, [log('SessionCreated', '987101', { createdBy: CREATOR })]);
+    await indexOnce();
+
+    expect(getLogs.mock.calls[0][0]).toMatchObject({ fromBlock: BigInt(100) });
+    expect(await prisma.session.findFirst({ where: { registryAddress: currentRegistry(), sessionIdOnchain: '987101' } })).not.toBeNull();
   });
 
   it('starts at the current block when no deployment block is configured', async () => {
@@ -144,9 +177,23 @@ describe('session indexer', () => {
     expect(cursor.lastBlock).toBe(BigInt(9000));
   });
 
-  it('rejects an unknown state filter and lists no voided sessions yet', async () => {
-    expect((await request(app).get('/api/v1/sessions?state=bogus').set('Authorization', 'Bearer t')).status).toBe(400);
+  it('stops counting a confirmed session once governance voids it', async () => {
+    chain.sessions.set('987101', { signOff: 'CONFIRMED', closer: CLOSER, name: 'Counted' });
+    vi.stubEnv('REGISTRY_START_BLOCK', '100');
+    stubChain(110, [log('SessionCreated', '987101', { createdBy: CREATOR })]);
+    await indexOnce();
+    const before = (await buildMemberStats(false)).totalSessions;
+
+    chain.sessions.set('987101', { signOff: 'VOIDED', closer: CLOSER, name: 'Counted' });
+    stubChain(120, [log('SessionVoided', '987101')]);
+    await indexOnce();
+
+    expect((await buildMemberStats(false)).totalSessions).toBe(before - 1);
     const voided = await request(app).get('/api/v1/sessions?state=voided').set('Authorization', 'Bearer t');
-    expect(voided.body.data).toEqual([]);
+    expect(voided.body.data.map((r: { sessionId: string }) => r.sessionId)).toContain('987101');
+  });
+
+  it('rejects an unknown state filter', async () => {
+    expect((await request(app).get('/api/v1/sessions?state=bogus').set('Authorization', 'Bearer t')).status).toBe(400);
   });
 });
