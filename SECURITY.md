@@ -106,6 +106,7 @@ Check each PR against the inventory below and flag:
 | One earning session per 12 hours | 🔧 | A session confirmed less than 12 hours after the last counted one is still Confirmed but counts for nothing (`SessionNotCounted`). Empty and rejected sessions do not use the window, and a later void does not free it. Total Standing still equals the sum of member Standing |
 | Stable past values | 🔧 | A session's tokens cannot change after it closes and it counts only from its confirmation time, so past snapshots recompute exactly |
 | Bounded gas | 🔧 | Reads walk confirmed sessions (about 10k gas each); about 4M gas at 400 sessions. Check against paymaster gas caps |
+| Legacy history is read-only | ✅ | Sessions and check-ins from an earlier registry stay in Postgres tagged by `registryAddress`. They are not counted in attendance numbers, are never minted on the current registry (the mint worker filters by it), and carry no Standing |
 | Void is governance only | 🔧 | `voidSession(id)` is callable by the Timelock alone. A voided session counts for timepoints before `voidedAt` and not after, so `getPastVotes` / `getPastTotalSupply` snapshots and existing proposals do not change. Cost stays proportional to confirmed sessions; the void itself is one storage write |
 | Rejecting stays Pending-only | 📝 | An officer can still reject only a Pending session; once confirmed, only a passed proposal can void it (#113) |
 
