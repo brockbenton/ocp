@@ -86,7 +86,7 @@ export function describeAction(action: ProposalAction, known: KnownContracts): A
       return {
         text:
           decoded.functionName === 'grantRole'
-            ? `Make ${account} an ${role === 'officer' ? 'officer' : 'relay'} of the registry.`
+            ? `Make ${account} ${role === 'officer' ? 'an officer' : 'the relay'} of the registry.`
             : `Remove ${account} as ${role === 'officer' ? 'an officer' : 'the relay'} of the registry.`,
         recognized: true,
       };

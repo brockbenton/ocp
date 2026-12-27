@@ -56,6 +56,10 @@ function optionalAddress(value: string | undefined): `0x${string}` | undefined {
 export const GOVERNOR_ADDRESS = optionalAddress(process.env.NEXT_PUBLIC_GOVERNOR_ADDRESS);
 export const TIMELOCK_ADDRESS = optionalAddress(process.env.NEXT_PUBLIC_TIMELOCK_ADDRESS);
 // First block of the Governor, so the proposal scan does not start at genesis.
-export const GOVERNOR_START_BLOCK = BigInt(/^\d+$/.test(process.env.NEXT_PUBLIC_GOVERNOR_START_BLOCK ?? '') ? process.env.NEXT_PUBLIC_GOVERNOR_START_BLOCK! : '0');
+export const GOVERNOR_START_BLOCK = /^\d+$/.test(process.env.NEXT_PUBLIC_GOVERNOR_START_BLOCK ?? '')
+  ? BigInt(process.env.NEXT_PUBLIC_GOVERNOR_START_BLOCK!)
+  : undefined;
+// Governance needs both: without a start block the scan would begin at genesis.
+export const GOVERNANCE_READY = GOVERNOR_ADDRESS !== undefined && GOVERNOR_START_BLOCK !== undefined;
 
 export const CONTRACT_EXPLORER_URL = `${BASESCAN_URL}/address/${CONTRACT_ADDRESS}`;

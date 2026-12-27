@@ -35,6 +35,8 @@ export interface ProposalLive {
   abstain: bigint;
   /** Null until the snapshot has passed: quorum is measured on the Standing at that moment. */
   quorum: bigint | null;
+  /** True when quorum should be known (the snapshot passed) but the read failed. */
+  quorumUnavailable: boolean;
   /** Unix seconds the Timelock allows execution; 0 until queued. */
   eta: number;
   /** Whether the connected wallet has voted; null with no wallet. */
