@@ -26,14 +26,14 @@ Next steps: move the backend and frontend to the new registry, add `.edu` gating
 
 ## Structure
 
-- `smart-contract/` Solidity + Foundry: the registry (which is also the voting token), Governor and Timelock.
+- `contracts/` Solidity + Foundry: the registry (which is also the voting token), Governor and Timelock.
 - `backend/` Node, Express, TypeScript, PostgreSQL + Prisma: QR signing and the gasless mint relay.
 - `frontend/` Next.js 14, Privy, viem, Tailwind.
 - `SECURITY.md` trust model, keys and the review checklist.
 
 ## Quick start
 
-- Contracts: `cd smart-contract && ~/.foundry/bin/forge test`
+- Contracts: `cd contracts && ~/.foundry/bin/forge test`
 - Backend: `cd backend && npm i && npm run dev` (needs Postgres; copy `.env.example`)
 - Frontend: `cd frontend && npm i && npm run dev`
 

@@ -2,7 +2,7 @@
 
 ## Club DAO
 
-The backend targets the new `AttendanceRegistry` (`CONTRACT_ADDRESS`). Officers create, close and confirm sessions on-chain from their own wallets; the backend only reads sessions, signs QR codes and relays mints. The design is in `../README.md` and the contract rules in `../smart-contract/CLAUDE.md`. Voting power is called **Standing**.
+The backend targets the new `AttendanceRegistry` (`CONTRACT_ADDRESS`). Officers create, close and confirm sessions on-chain from their own wallets; the backend only reads sessions, signs QR codes and relays mints. The design is in `../README.md` and the contract rules in `../contracts/CLAUDE.md`. Voting power is called **Standing**.
 
 ## Stack
 - **Node.js** + **Express** + **TypeScript** (strict)

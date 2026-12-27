@@ -1,6 +1,6 @@
 import { parseAbi } from 'viem';
 
-// Minimal ABI for AttendanceRegistry, mirroring smart-contract/src/interfaces/IAttendanceRegistry.sol.
+// Minimal ABI for AttendanceRegistry, mirroring contracts/src/interfaces/IAttendanceRegistry.sol.
 // Only what the backend calls. Sessions are created and signed off by officer wallets, never here.
 
 /** `IAttendanceRegistry.Status`. Only `Open` accepts mints; `Voided` is a Confirmed session governance later stopped counting. */

@@ -3,7 +3,7 @@ import { parseAbi } from 'viem';
 /**
  * The slice of ClubGovernor the app reads and calls (OpenZeppelin Governor v5 in timestamp
  * mode: every `voteStart`, `voteEnd` and `eta` is a unix time in seconds). Source of truth:
- * `smart-contract/src/ClubGovernor.sol`.
+ * `contracts/src/ClubGovernor.sol`.
  */
 export const GOVERNOR_ABI = parseAbi([
   'event ProposalCreated(uint256 proposalId, address proposer, address[] targets, uint256[] values, string[] signatures, bytes[] calldatas, uint256 voteStart, uint256 voteEnd, string description)',

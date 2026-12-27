@@ -1,6 +1,6 @@
 import { decodeErrorResult, parseAbi } from 'viem';
 
-/** The officer calls on `AttendanceRegistry` (see `smart-contract/src/interfaces/IAttendanceRegistry.sol`). */
+/** The officer calls on `AttendanceRegistry` (see `contracts/src/interfaces/IAttendanceRegistry.sol`). */
 export const REGISTRY_ABI = parseAbi([
   'function createSession(uint256 id, uint64 date, string name, string semester, uint16 maxAttendees, string metadataCid)',
   'function closeSession(uint256 id)',
