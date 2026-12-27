@@ -20,13 +20,17 @@ export default function ExecutionPanel({ proposal, live }: ExecutionPanelProps) 
   const { authenticated, login } = usePrivy();
   const write = useGovernorWrite();
   const refresh = useGovernanceRefresh();
-  const now = useNow();
+  const deviceNow = useNow();
 
   if (live.state !== 'Succeeded' && live.state !== 'Queued') return null;
 
+  // The Timelock reads block time, which can differ from this device's clock.
+  const now = deviceNow + live.clockSkew;
+  const sendsEth = proposal.values.some((value) => value > BigInt(0));
+
   const args = [proposal.targets, proposal.values, proposal.calldatas, descriptionHash(proposal.description)] as const;
   const queued = live.state === 'Queued';
-  const ready = queued && live.eta <= now;
+  const ready = queued && live.eta <= now && !sendsEth;
 
   const run = (functionName: 'queue' | 'execute') =>
     write.mutate(
@@ -47,6 +51,11 @@ export default function ExecutionPanel({ proposal, live }: ExecutionPanelProps) 
           The Timelock lets it run in <span className="font-mono text-content">{countdown(live.eta, now)}</span>.
         </p>
       )}
+      {queued && live.eta <= now && sendsEth && (
+        <p className="text-sm text-status-warn">
+          This proposal sends ETH, which needs a funded wallet to run. It cannot be run from here.
+        </p>
+      )}
       {ready && <p className="text-sm text-content-secondary">The wait is over. Anyone can run it now.</p>}
 
       {!authenticated ? (
@@ -54,9 +63,9 @@ export default function ExecutionPanel({ proposal, live }: ExecutionPanelProps) 
           Sign in
         </Button>
       ) : (
-        (!queued || ready) && (
-          <Button className="mt-3 w-full" disabled={write.isPending} onClick={() => run(queued ? 'execute' : 'queue')}>
-            {write.isPending ? 'Waiting for your wallet…' : queued ? 'Run it' : 'Queue it'}
+        (!queued || ready) && !sendsEth && (
+          <Button className="mt-3 w-full" disabled={write.isPending || write.isSuccess} onClick={() => run(queued ? 'execute' : 'queue')}>
+            {write.isPending ? 'Waiting for your wallet…' : write.isSuccess ? 'Sent. Updating…' : queued ? 'Run it' : 'Queue it'}
           </Button>
         )
       )}

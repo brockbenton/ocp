@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { encodeErrorResult, keccak256, parseUnits, toBytes } from 'viem';
+import { encodeErrorResult, keccak256, parseAbi, parseUnits, toBytes } from 'viem';
 import { describeAction } from '@/lib/governance/actions';
 import { buildDescription, descriptionHash } from '@/lib/governance/description';
 import { governanceErrorMessage } from '@/lib/governance/errors';
@@ -48,6 +48,16 @@ describe('buildActions', () => {
     expect(buildActions('void-meeting', { meetingId: 'abc' }, targets)).toMatchObject({ error: expect.stringContaining('number') });
   });
 
+  it('refuses addresses the registry would reject when the proposal runs', () => {
+    const zero = '0x0000000000000000000000000000000000000000';
+    expect(buildActions('add-officer', { newOfficer: zero }, targets)).toMatchObject({ error: expect.stringContaining('cannot be') });
+    expect(buildActions('add-officer', { newOfficer: TIMELOCK }, targets)).toMatchObject({ error: expect.stringContaining('cannot be') });
+    expect(buildActions('swap-officer', { oldOfficer: OLD, newOfficer: REGISTRY }, targets)).toMatchObject({ error: expect.stringContaining('cannot be') });
+    expect(buildActions('rotate-relay', { oldRelay: OLD, newRelay: zero }, targets)).toMatchObject({ error: expect.stringContaining('cannot be') });
+    // The wallet being removed is not restricted: it may be anything.
+    expect(buildActions('remove-officer', { oldOfficer: TIMELOCK }, targets)).toHaveProperty('actions');
+  });
+
   it('has a form for every kind', () => {
     for (const template of Object.values(TEMPLATES)) expect(template.title).toBeTruthy();
   });
@@ -76,6 +86,17 @@ describe('governanceErrorMessage', () => {
       args: [OLD, parseUnits('12', 18), parseUnits('25', 18)],
     });
     expect(governanceErrorMessage(new Error(`reverted ${data}`))).toBe('You need 25 Standing to propose and have 12.');
+  });
+
+  it('decodes the errors a passed proposal can hit when it runs', () => {
+    const floor = encodeErrorResult({ abi: parseAbi(['error OfficerFloor()']), errorName: 'OfficerFloor' });
+    expect(governanceErrorMessage(new Error(`reverted ${floor}`))).toMatch(/fewer than two officers/);
+    const timelock = encodeErrorResult({
+      abi: parseAbi(['error TimelockUnexpectedOperationState(bytes32 operationId, bytes32 expectedStates)']),
+      errorName: 'TimelockUnexpectedOperationState',
+      args: [`0x${'11'.repeat(32)}`, `0x${'22'.repeat(32)}`],
+    });
+    expect(governanceErrorMessage(new Error(timelock))).toMatch(/Timelock is not ready/);
   });
 
   it('names a double vote, a cancelled prompt, and never dumps hex', () => {

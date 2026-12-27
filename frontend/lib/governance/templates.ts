@@ -71,15 +71,20 @@ export interface Targets {
 export type BuildResult = { actions: ProposalAction[] } | { error: string };
 
 const NO_VALUE = BigInt(0);
+const ZERO_ADDRESS = '0x0000000000000000000000000000000000000000';
 
 /**
  * Builds the calls for a template from the form's values. Order matters: a swap grants the
  * new holder before it revokes the old one, so the officer floor never dips.
  */
 export function buildActions(kind: TemplateKind, values: Record<string, string>, targets: Targets): BuildResult {
-  const address = (name: string, label: string): `0x${string}` | string => {
+  // The registry refuses these as role holders, so a proposal naming one would pass a vote and then fail to run.
+  const cannotHold = [ZERO_ADDRESS, targets.registry.toLowerCase(), targets.timelock?.toLowerCase()];
+  const address = (name: string, label: string, newHolder = false): `0x${string}` | string => {
     const value = (values[name] ?? '').trim();
-    return isAddress(value, { strict: false }) ? (value.toLowerCase() as `0x${string}`) : `${label} must be a wallet address (0x…).`;
+    if (!isAddress(value, { strict: false })) return `${label} must be a wallet address (0x…).`;
+    const lower = value.toLowerCase() as `0x${string}`;
+    return newHolder && cannotHold.includes(lower) ? `${label} cannot be that address.` : lower;
   };
   const role = (fn: 'grantRole' | 'revokeRole', roleHash: `0x${string}`, account: `0x${string}`): ProposalAction => ({
     target: targets.registry,
@@ -97,13 +102,13 @@ export function buildActions(kind: TemplateKind, values: Record<string, string>,
           : (['oldRelay', 'newRelay', RELAY_ROLE, 'The current relay', 'The new relay'] as const);
       const old = address(oldName, oldLabel);
       if (isError(old)) return { error: old };
-      const next = address(newName, newLabel);
+      const next = address(newName, newLabel, true);
       if (isError(next)) return { error: next };
       if (old === next) return { error: 'The two wallets must be different.' };
       return { actions: [role('grantRole', roleHash, next as `0x${string}`), role('revokeRole', roleHash, old as `0x${string}`)] };
     }
     case 'add-officer': {
-      const next = address('newOfficer', 'The new officer');
+      const next = address('newOfficer', 'The new officer', true);
       return isError(next) ? { error: next } : { actions: [role('grantRole', ADMIN_ROLE, next as `0x${string}`)] };
     }
     case 'remove-officer': {

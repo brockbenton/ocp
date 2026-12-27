@@ -1,6 +1,6 @@
 import { keccak256, toBytes } from 'viem';
 
-const MAX_TITLE = 120;
+export const MAX_TITLE = 120;
 
 /**
  * "# Title", the body, then OpenZeppelin's `#proposer=` suffix, which makes the proposal

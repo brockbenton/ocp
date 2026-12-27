@@ -7,18 +7,18 @@ import { usePrivy } from '@privy-io/react-auth';
 import { Button, Card, Eyebrow, Input } from '@/components/ui';
 import { useGovernanceRefresh, useProposerEligibility } from '@/hooks/useGovernance';
 import { useGovernorWrite } from '@/hooks/useGovernorWrite';
+import { useHoldsRole } from '@/hooks/useHoldsRole';
 import { useWalletAddress } from '@/hooks/useProfile';
 import { CONTRACT_ADDRESS, GOVERNOR_ADDRESS, TIMELOCK_ADDRESS } from '@/lib/constants';
 import { GOVERNOR_ABI } from '@/lib/governor';
-import { describeAction } from '@/lib/governance/actions';
-import { buildDescription } from '@/lib/governance/description';
+import { ADMIN_ROLE, RELAY_ROLE, describeAction } from '@/lib/governance/actions';
+import { MAX_TITLE, buildDescription } from '@/lib/governance/description';
 import { governanceErrorMessage } from '@/lib/governance/errors';
 import { formatStanding } from '@/lib/governance/format';
 import { rememberProposal, toProposal } from '@/lib/governance/read';
 import { TEMPLATES, buildActions, type TemplateKind } from '@/lib/governance/templates';
 
 const KINDS = Object.keys(TEMPLATES) as TemplateKind[];
-const MAX_TITLE = 120;
 
 export default function NewProposalForm() {
   const router = useRouter();
@@ -36,13 +36,22 @@ export default function NewProposalForm() {
   const template = TEMPLATES[kind];
   const known = { registry: CONTRACT_ADDRESS, governor: GOVERNOR_ADDRESS, timelock: TIMELOCK_ADDRESS };
   const built = buildActions(kind, values, { registry: CONTRACT_ADDRESS, timelock: TIMELOCK_ADDRESS });
+  // The wallet being removed has to hold the role now, or the proposal would do nothing (or add a third holder).
+  const removal = {
+    'swap-officer': { field: 'oldOfficer', role: ADMIN_ROLE, what: 'an officer' },
+    'remove-officer': { field: 'oldOfficer', role: ADMIN_ROLE, what: 'an officer' },
+    'rotate-relay': { field: 'oldRelay', role: RELAY_ROLE, what: 'the relay' },
+  }[kind as 'swap-officer' | 'remove-officer' | 'rotate-relay'];
+  const holds = useHoldsRole(removal?.role ?? ADMIN_ROLE, removal ? values[removal.field] : undefined);
+  const notHolder = removal && holds.data === false ? `That wallet is not ${removal.what} right now.` : null;
+
   const filled = template.fields.every((f) => (values[f.name] ?? '').trim() !== '');
   // Surface a field mistake only once everything is filled in, so it does not nag while typing.
-  const fieldError = 'error' in built && filled ? built.error : null;
+  const fieldError = ('error' in built && filled ? built.error : null) ?? notHolder;
   const needsBody = kind === 'statement';
   const eligible = !eligibility || eligibility.standing >= eligibility.threshold;
   const canSubmit =
-    authenticated && !!me && 'actions' in built && filled && title.trim() !== '' && (!needsBody || body.trim() !== '') && eligible && !write.isPending;
+    authenticated && !!me && 'actions' in built && filled && !notHolder && title.trim() !== '' && (!needsBody || body.trim() !== '') && eligible && !write.isPending;
 
   const choose = (next: TemplateKind) => {
     setKind(next);
@@ -60,8 +69,9 @@ export default function NewProposalForm() {
       },
       {
         onSuccess: (receipt) => {
+          // A bundle can carry several members' operations, so take the log for this wallet's proposal.
           const created = parseEventLogs({ abi: GOVERNOR_ABI, logs: receipt.logs, eventName: 'ProposalCreated' }).find(
-            (log) => log.address.toLowerCase() === GOVERNOR_ADDRESS?.toLowerCase(),
+            (log) => log.address.toLowerCase() === GOVERNOR_ADDRESS?.toLowerCase() && log.args.proposer?.toLowerCase() === me.toLowerCase(),
           );
           refresh();
           if (!created) return router.push('/governance');

@@ -4,7 +4,7 @@ import { useMutation } from '@tanstack/react-query';
 import { useSmartWallets } from '@privy-io/react-auth/smart-wallets';
 import { encodeFunctionData } from 'viem';
 import { GOVERNOR_ADDRESS } from '@/lib/constants';
-import { publicClient } from '@/lib/chain';
+import { confirmUserOp } from '@/lib/userOp';
 import { GOVERNOR_ABI } from '@/lib/governor';
 
 type Actions = readonly [readonly `0x${string}`[], readonly bigint[], readonly `0x${string}`[]];
@@ -29,9 +29,8 @@ export function useGovernorWrite() {
         { to: GOVERNOR_ADDRESS, data, value: BigInt(0) },
         { uiOptions: { description, buttonText: 'Confirm' } },
       );
-      const receipt = await publicClient.waitForTransactionReceipt({ hash });
-      if (receipt.status !== 'success') throw new Error('The transaction reverted.');
-      return receipt;
+      // The bundler's transaction succeeds even when the call inside it reverts, so check the wallet's own operation.
+      return confirmUserOp(hash, client.account.address);
     },
   });
 }

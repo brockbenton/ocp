@@ -44,6 +44,7 @@ const live = (over: Partial<ProposalLive> = {}): ProposalLive => ({
   quorum: null,
   quorumUnavailable: false,
   eta: 0,
+  clockSkew: 0,
   hasVoted: false,
   myWeight: parseUnits('123.4', 18),
   ...over,

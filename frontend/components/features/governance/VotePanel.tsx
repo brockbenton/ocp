@@ -90,7 +90,7 @@ export default function VotePanel({ proposal, live }: VotePanelProps) {
             size="sm"
             role="radio"
             aria-checked={support === value}
-            disabled={write.isPending}
+            disabled={write.isPending || write.isSuccess}
             onClick={() => setSupport(value)}
           >
             {label}
@@ -112,8 +112,8 @@ export default function VotePanel({ proposal, live }: VotePanelProps) {
               ))}
             </ul>
           )}
-          <Button className="mt-4 w-full" disabled={write.isPending} onClick={submit}>
-            {write.isPending ? 'Waiting for your wallet…' : `Sign ${choice.label} vote`}
+          <Button className="mt-4 w-full" disabled={write.isPending || write.isSuccess} onClick={submit}>
+            {write.isPending ? 'Waiting for your wallet…' : write.isSuccess ? 'Vote sent. Updating…' : `Sign ${choice.label} vote`}
           </Button>
         </div>
       )}
