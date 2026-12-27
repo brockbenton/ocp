@@ -35,6 +35,7 @@ export default function CreateSessionForm({ onSuccess }: CreateSessionFormProps)
   });
   const suggested = suggestCapacity(sessions ?? []);
   const maxAttendees = typedCapacity ?? suggested;
+  const hasHistory = (sessions ?? []).some((s) => !s.legacy && s.signOffStatus === 'CONFIRMED');
 
   const { mutate, isPending } = useMutation({
     mutationFn: async () => {
@@ -107,7 +108,9 @@ export default function CreateSessionForm({ onSuccess }: CreateSessionFormProps)
               className="w-full border border-line rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-green"
               required
             />
-            <p className="text-xs text-content-secondary">Suggested from recent meetings. Fixed once the meeting starts.</p>
+            <p className="text-xs text-content-secondary">
+              {hasHistory ? 'Suggested from recent meetings.' : 'Default capacity.'} Fixed once the meeting starts.
+            </p>
           </div>
         </div>
 

@@ -1,7 +1,9 @@
 'use client';
 
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useState } from 'react';
+import { useMutation, useQuery } from '@tanstack/react-query';
 import { Button } from '@/components/ui';
+import { queryKeys } from '@/lib/api/queryKeys';
 import { publicClient } from '@/lib/chain';
 import { CONTRACT_ADDRESS } from '@/lib/constants';
 import { REGISTRY_ABI, registryErrorMessage } from '@/lib/registry';
@@ -12,25 +14,25 @@ import { useOfficerActions } from '@/hooks/useOfficerActions';
 const ZERO_ADDRESS = '0x0000000000000000000000000000000000000000';
 const REFRESH_MS = 30_000;
 const DATE_TIME: Intl.DateTimeFormatOptions = { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' };
-const PAUSE_KEY = ['registry', 'pause'] as const;
 
 /** Pause or resume check-ins. Pausing blocks minting only; Standing is untouched. */
 export default function PauseControls() {
   const me = useWalletAddress() as `0x${string}` | undefined;
-  const queryClient = useQueryClient();
   const send = useOfficerActions();
+  // After a call, read at or past its block so a node that is a block behind cannot show old state.
+  const [minBlock, setMinBlock] = useState<bigint | undefined>();
 
-  const { data } = useQuery({
-    queryKey: [...PAUSE_KEY, me],
+  const { data, isError, refetch } = useQuery({
+    queryKey: queryKeys.registryPause(me, minBlock?.toString()),
     enabled: !!me,
     refetchInterval: REFRESH_MS,
     queryFn: async () => {
-      const read = { address: CONTRACT_ADDRESS, abi: REGISTRY_ABI } as const;
+      const read = { address: CONTRACT_ADDRESS, abi: REGISTRY_ABI, blockNumber: minBlock } as const;
       const [pausedUntil, nextPauseAt, approver, block] = await Promise.all([
         publicClient.readContract({ ...read, functionName: 'pausedUntil' }),
         publicClient.readContract({ ...read, functionName: 'nextPauseAt', args: [me!] }),
         publicClient.readContract({ ...read, functionName: 'unpauseApprover' }),
-        publicClient.getBlock(),
+        publicClient.getBlock({ blockNumber: minBlock }),
       ]);
       return { pausedUntil: Number(pausedUntil), nextPauseAt: Number(nextPauseAt), approver, now: Number(block.timestamp) };
     },
@@ -39,12 +41,31 @@ export default function PauseControls() {
   const { mutate, isPending, error } = useMutation({
     mutationFn: async (functionName: 'pauseMinting' | 'unpauseMinting') => {
       const hash = await send({ functionName });
-      await publicClient.waitForTransactionReceipt({ hash });
+      const receipt = await publicClient.waitForTransactionReceipt({ hash });
+      if (receipt.status !== 'success') throw new Error('The transaction reverted.');
+      setMinBlock(receipt.blockNumber);
     },
-    onSettled: () => void queryClient.invalidateQueries({ queryKey: PAUSE_KEY }),
   });
 
-  if (!data) return null;
+  if (isError) {
+    return (
+      <section className="rounded-xl border border-line bg-surface p-5">
+        <h2 className="text-base font-medium text-content">Check-ins</h2>
+        <p role="alert" className="mt-1 text-sm text-status-neg">Couldn&apos;t read the pause state from the chain.</p>
+        <Button className="mt-3" size="sm" variant="outline" onClick={() => void refetch()}>
+          Retry
+        </Button>
+      </section>
+    );
+  }
+  if (!data) {
+    return (
+      <section className="rounded-xl border border-line bg-surface p-5">
+        <h2 className="text-base font-medium text-content">Check-ins</h2>
+        <p className="mt-1 text-sm text-content-secondary">Loading…</p>
+      </section>
+    );
+  }
   const paused = data.pausedUntil > data.now;
   const approvedByMe = data.approver.toLowerCase() === me?.toLowerCase();
   const cooling = data.nextPauseAt > data.now;
@@ -58,7 +79,7 @@ export default function PauseControls() {
           <p className="mt-1 text-sm text-status-warn">Paused until {at(data.pausedUntil)}. Nobody can check in.</p>
           <p className="mt-1 text-xs text-content-secondary">
             Resuming needs two officers.
-            {data.approver !== ZERO_ADDRESS && ` ${shortenAddress(data.approver)} has approved.`}
+            {data.approver !== ZERO_ADDRESS && ` ${shortenAddress(data.approver)} approved (void if they are no longer an officer).`}
           </p>
           <Button className="mt-3" size="sm" disabled={isPending || approvedByMe} onClick={() => mutate('unpauseMinting')}>
             {approvedByMe ? 'You approved. Waiting for a second officer' : isPending ? 'Waiting for your wallet…' : 'Approve resume'}
