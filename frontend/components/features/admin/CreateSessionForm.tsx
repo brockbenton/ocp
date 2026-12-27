@@ -1,11 +1,13 @@
 'use client';
 
 import { useState } from 'react';
-import { useMutation } from '@tanstack/react-query';
-import { getSession } from '@/lib/api/admin';
+import { useMutation, useQuery } from '@tanstack/react-query';
+import { getSession, listAdminSessions } from '@/lib/api/admin';
+import { queryKeys } from '@/lib/api/queryKeys';
+import { suggestCapacity } from '@/lib/capacity';
 import { requireIdentityToken } from '@/lib/api/client';
 import { useOfficerActions } from '@/hooks/useOfficerActions';
-import { DEFAULT_MAX_ATTENDEES, MAX_ATTENDEES, registryErrorMessage, semesterFor } from '@/lib/registry';
+import { MAX_ATTENDEES, registryErrorMessage, semesterForDay } from '@/lib/registry';
 
 interface CreateSessionFormProps {
   onSuccess: () => void;
@@ -22,9 +24,18 @@ function dayAtCurrentTime(day: string): Date {
 export default function CreateSessionForm({ onSuccess }: CreateSessionFormProps) {
   const [name, setName] = useState('');
   const [date, setDate] = useState('');
-  const [maxAttendees, setMaxAttendees] = useState(DEFAULT_MAX_ATTENDEES);
+  // Null until the officer types, so the suggestion follows the recent meetings once they load.
+  const [typedCapacity, setTypedCapacity] = useState<number | null>(null);
   const [errorMessage, setErrorMessage] = useState('');
   const send = useOfficerActions();
+
+  const { data: sessions } = useQuery({
+    queryKey: queryKeys.adminSessions(),
+    queryFn: async () => listAdminSessions(await requireIdentityToken()),
+  });
+  const suggested = suggestCapacity(sessions ?? []);
+  const maxAttendees = typedCapacity ?? suggested;
+  const hasHistory = (sessions ?? []).some((s) => !s.legacy && s.signOffStatus === 'CONFIRMED');
 
   const { mutate, isPending } = useMutation({
     mutationFn: async () => {
@@ -33,14 +44,20 @@ export default function CreateSessionForm({ onSuccess }: CreateSessionFormProps)
       const when = dayAtCurrentTime(date);
       await send({
         functionName: 'createSession',
-        args: [BigInt(sessionId), BigInt(Math.floor(when.getTime() / 1000)), name.trim(), semesterFor(when), maxAttendees, ''],
+        args: [BigInt(sessionId), BigInt(Math.floor(when.getTime() / 1000)), name.trim(), semesterForDay(date), maxAttendees, ''],
       });
-      // Have the backend read it from the registry so it shows up in the list and the QR page works.
-      return getSession(sessionId, await requireIdentityToken());
+      // The transaction is the success point. Asking the backend to mirror it now is only a
+      // shortcut: if it fails, the indexer picks the session up, and a retry would duplicate it.
+      try {
+        await getSession(sessionId, await requireIdentityToken());
+      } catch {
+        // Fine: the list refresh below catches up.
+      }
     },
     onSuccess: () => {
       setName('');
       setDate('');
+      setTypedCapacity(null);
       setErrorMessage('');
       onSuccess();
     },
@@ -92,10 +109,13 @@ export default function CreateSessionForm({ onSuccess }: CreateSessionFormProps)
               min={1}
               max={MAX_ATTENDEES}
               value={maxAttendees}
-              onChange={(e) => setMaxAttendees(Number(e.target.value))}
+              onChange={(e) => setTypedCapacity(Number(e.target.value))}
               className="w-full border border-line rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-green"
               required
             />
+            <p className="text-xs text-content-secondary">
+              {hasHistory ? 'Suggested from recent meetings.' : 'Default capacity.'} Fixed once the meeting starts.
+            </p>
           </div>
         </div>
 
