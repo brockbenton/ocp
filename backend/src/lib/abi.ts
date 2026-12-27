@@ -3,8 +3,8 @@ import { parseAbi } from 'viem';
 // Minimal ABI for AttendanceRegistry, mirroring smart-contract/src/interfaces/IAttendanceRegistry.sol.
 // Only what the backend calls. Sessions are created and signed off by officer wallets, never here.
 
-/** `IAttendanceRegistry.Status`. Only `Open` accepts mints. */
-export const SESSION_STATUS = { Open: 0, Pending: 1, Confirmed: 2, Rejected: 3 } as const;
+/** `IAttendanceRegistry.Status`. Only `Open` accepts mints; `Voided` is a Confirmed session governance later stopped counting. */
+export const SESSION_STATUS = { Open: 0, Pending: 1, Confirmed: 2, Rejected: 3, Voided: 4 } as const;
 
 export const ATTENDANCE_ABI = [
   {
@@ -114,4 +114,5 @@ export const SESSION_EVENTS = parseAbi([
   'event SessionClosed(uint256 indexed sessionId, address indexed closer, uint16 count)',
   'event SessionConfirmed(uint256 indexed sessionId, address indexed confirmer, uint48 confirmedAt, uint16 count)',
   'event SessionRejected(uint256 indexed sessionId, address indexed rejecter)',
+  'event SessionVoided(uint256 indexed sessionId, address indexed caller, uint48 voidedAt)',
 ]);

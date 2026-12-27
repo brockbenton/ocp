@@ -187,6 +187,7 @@ const BADGES = {
   PENDING: { label: 'Needs confirmation', className: 'bg-status-warn-bg text-status-warn' },
   CONFIRMED: { label: 'Confirmed', className: 'bg-status-info-bg text-cyan' },
   REJECTED: { label: 'Rejected', className: 'bg-status-neg-bg text-status-neg' },
+  VOIDED: { label: 'Voided', className: 'bg-raised text-content-secondary' },
 } as const;
 
 function SessionStatusBadge({ session }: SessionStatusBadgeProps) {

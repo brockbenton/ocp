@@ -40,12 +40,7 @@ router.get('/', authMiddleware, adminMiddleware, async (req: Request, res: Respo
     res.status(400).json({ error: { code: 'VALIDATION_ERROR', message: `state must be one of ${STATES.join(', ')}` } });
     return;
   }
-  // The registry has no voided state yet, so nothing can match it until the contract adds one.
-  if (wanted === 'voided') {
-    res.json({ data: [] });
-    return;
-  }
-  const filter = wanted === undefined ? {} : { signOffStatus: (wanted as string).toUpperCase() as 'OPEN' | 'PENDING' | 'CONFIRMED' | 'REJECTED' };
+  const filter = wanted === undefined ? {} : { signOffStatus: (wanted as string).toUpperCase() as 'OPEN' | 'PENDING' | 'CONFIRMED' | 'REJECTED' | 'VOIDED' };
   const rows = await prisma.session.findMany({
     where: { registryAddress: currentRegistry(), ...filter },
     include: { _count: { select: { checkIns: { where: { mintStatus: 'CONFIRMED' } } } } },

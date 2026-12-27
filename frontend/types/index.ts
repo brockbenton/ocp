@@ -11,7 +11,7 @@ export interface Session {
   /** Null for sessions mirrored from the registry. */
   createdBy: string | null;
   /** The registry's officer sign-off. Only CONFIRMED sessions count toward Standing. */
-  signOffStatus: 'OPEN' | 'PENDING' | 'CONFIRMED' | 'REJECTED';
+  signOffStatus: 'OPEN' | 'PENDING' | 'CONFIRMED' | 'REJECTED' | 'VOIDED';
   txHash: string | null;
   closeTxHash: string | null;
   onchainStatus: 'PENDING' | 'CONFIRMED' | 'FAILED';
