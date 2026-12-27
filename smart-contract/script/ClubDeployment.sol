@@ -32,7 +32,7 @@ abstract contract ClubDeployment {
     /// @dev Fast on purpose: 1 hour to read a proposal, 3 days to vote, 1 day in the Timelock.
     function _defaultSettings() internal pure returns (ClubGovernor.Settings memory) {
         return ClubGovernor.Settings({
-            votingDelay: 1 hours, votingPeriod: 3 days, proposalThreshold: 30e18, quorumNumerator: 10, minQuorum: 100e18
+            votingDelay: 1 hours, votingPeriod: 3 days, proposalThreshold: 25e18, quorumNumerator: 10, minQuorum: 100e18
         });
     }
 
