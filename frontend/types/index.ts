@@ -31,11 +31,12 @@ export interface MemberStats {
   id: string;
   walletAddress: string;
   linkedAccount: string | null;
-  foundingMember: boolean;
+  /** Registry Standing: raw 18-decimal fixed point, and a display string. */
+  standing: string;
+  standingFormatted: string;
   tokensEarned: number;
   allTimeAttendancePct: number;
   currentSemesterAttendancePct: number;
-  statusTier: 'General Member' | 'Official Member';
   lastSeen: string | null;
   joinedAt: string;
   currentStreak: number;
@@ -89,14 +90,12 @@ export interface SemesterStat {
 export interface PersonalStats {
   walletAddress: string;
   found: boolean;
-  foundingMember: boolean;
   tokensEarned: number;
   totalSessions: number;
   allTimeAttendancePct: number;
   currentSemester: string | null;
   currentSemesterTotal: number;
   currentSemesterAttendancePct: number;
-  statusTier: 'General Member' | 'Official Member';
   meetingsLast30Days: number;
   meetingsLast90Days: number;
   meetingsLast180Days: number;
@@ -104,7 +103,6 @@ export interface PersonalStats {
   longestStreak: number;
   lastSeen: string | null;
   semesterBreakdown: SemesterStat[];
-  badgeUrl: string;
 }
 
 // Admin overview from GET /api/v1/admin/overview
@@ -135,14 +133,9 @@ export interface AdminMe {
   walletAddress: string;
 }
 
-// Admin role from GET /api/v1/admin/roles
+// Officer from GET /api/v1/admin/roles, read from the registry
 export interface AdminRole {
-  id: string;
   walletAddress: string;
-  grantedBy: string;
-  grantedAt: string;
-  revokedAt: string | null;
-  txHash?: string;
 }
 
 // Check-in response from POST /api/v1/check-in
@@ -161,15 +154,16 @@ export interface ApiError {
   };
 }
 
-// A ranked row on the leaderboard, derived from the public member directory.
+// A ranked row on the leaderboard (GET /api/v1/members), ranked by Standing.
 export interface LeaderboardEntry {
   rank: number;
   rankLabel: string;
   handle: string;
   avatarSeed: string;
-  streak: number;
+  /** Standing, formatted for display. */
+  standing: string;
+  /** Attendance tokens held on the current registry. */
   tokens: number;
-  attendancePct: number;
   isYou: boolean;
 }
 

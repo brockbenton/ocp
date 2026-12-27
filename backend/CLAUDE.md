@@ -2,7 +2,7 @@
 
 ## Club DAO
 
-The backend targets the new `AttendanceRegistry` (`CONTRACT_ADDRESS`). Officers create, close and confirm sessions on-chain from their own wallets; the backend only reads sessions, signs QR codes and relays mints. Some legacy tables (tiers, badges, founding members) are still being removed. The design is in `../README.md` and the contract rules in `../smart-contract/CLAUDE.md`. Voting power is called **Standing**.
+The backend targets the new `AttendanceRegistry` (`CONTRACT_ADDRESS`). Officers create, close and confirm sessions on-chain from their own wallets; the backend only reads sessions, signs QR codes and relays mints. The design is in `../README.md` and the contract rules in `../smart-contract/CLAUDE.md`. Voting power is called **Standing**.
 
 ## Stack
 - **Node.js** + **Express** + **TypeScript** (strict)
@@ -146,7 +146,6 @@ PINATA_JWT                 # Default: unset (metadata publish is a dry run)
 CONTRACT_BASE_CID          # Default: unset (metadata URIs are null)
 DEFAULT_SEMESTER_ART_CID   # Default: placeholder CID
 SEMESTER_ART_CIDS          # JSON object {semester: cid}. Default: none
-OFFICIAL_MEMBER_THRESHOLD  # Default: 75
 RELAY_MIN_BALANCE_ETH      # Default: 0.005
 ```
 
