@@ -25,4 +25,11 @@ export const GOVERNOR_ABI = parseAbi([
   'function castVote(uint256 proposalId, uint8 support) returns (uint256)',
   'function queue(address[] targets, uint256[] values, bytes[] calldatas, bytes32 descriptionHash) returns (uint256)',
   'function execute(address[] targets, uint256[] values, bytes[] calldatas, bytes32 descriptionHash) payable returns (uint256)',
+  'error GovernorInsufficientProposerVotes(address proposer, uint256 votes, uint256 threshold)',
+  'error GovernorAlreadyCastVote(address voter)',
+  'error GovernorUnexpectedProposalState(uint256 proposalId, uint8 current, bytes32 expectedStates)',
+  'error GovernorRestrictedProposer(address proposer)',
+  'error GovernorNonexistentProposal(uint256 proposalId)',
+  'error GovernorInvalidProposalLength(uint256 targets, uint256 calldatas, uint256 values)',
+  'error GovernorDisabledDeposit()',
 ]);

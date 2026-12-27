@@ -45,7 +45,7 @@ frontend/
 - Query keys are defined as constants in `lib/api/queryKeys.ts`.
 
 ### Contract Interaction
-- Members never write to the contract: check-ins are signed (EIP-712) and the backend relay mints.
+- Check-ins are signed (EIP-712) and the backend relay mints. Members' only direct writes are Governor calls (`hooks/useGovernorWrite.ts`: vote, propose, queue, execute), sent from their own smart wallet, never on their behalf.
 - Officers send their own registry calls from their own smart wallet (`hooks/useOfficerActions.ts`); the paymaster pays gas, and the backend only reads the result. Live reads (pause state, proposals, votes) use `lib/chain.ts`. Proposals come from the Governor's `ProposalCreated` logs (`lib/governance/read.ts`), not the backend; the ABI slice is `lib/governor.ts`.
 - Never enable Privy delegated actions or session signers.
 - The contract address comes from `CONTRACT_ADDRESS` in `lib/constants.ts` (env var, never hardcoded).

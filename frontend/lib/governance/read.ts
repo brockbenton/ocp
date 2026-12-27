@@ -118,6 +118,7 @@ export async function fetchProposalLive(proposal: Proposal, viewer: `0x${string}
     // The snapshot has passed but the read failed (for example an RPC gas cap): say so, not "TBD".
     quorumUnavailable: quorum === undefined,
     eta: Number(eta),
+    clockSkew: Number(block.timestamp) - Math.floor(Date.now() / 1000),
     hasVoted,
     myWeight,
   };

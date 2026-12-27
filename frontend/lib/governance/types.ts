@@ -39,6 +39,8 @@ export interface ProposalLive {
   quorumUnavailable: boolean;
   /** Unix seconds the Timelock allows execution; 0 until queued. */
   eta: number;
+  /** Chain time minus this device's clock, in seconds, so countdowns follow the Timelock and not the device. */
+  clockSkew: number;
   /** Whether the connected wallet has voted; null with no wallet. */
   hasVoted: boolean | null;
   /** The connected wallet's weight at the snapshot; null with no wallet or before the snapshot. */
