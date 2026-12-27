@@ -1,7 +1,7 @@
 'use client';
 
 import { useQuery } from '@tanstack/react-query';
-import { GOVERNOR_ADDRESS } from '@/lib/constants';
+import { GOVERNANCE_READY } from '@/lib/constants';
 import { queryKeys } from '@/lib/api/queryKeys';
 import { fetchProposalLive, fetchProposals } from '@/lib/governance/read';
 import { isFinal } from '@/lib/governance/proposals';
@@ -15,7 +15,7 @@ export function useProposals() {
   return useQuery({
     queryKey: queryKeys.proposals(),
     queryFn: fetchProposals,
-    enabled: !!GOVERNOR_ADDRESS,
+    enabled: GOVERNANCE_READY,
     refetchInterval: LIST_REFRESH_MS,
   });
 }
@@ -26,7 +26,7 @@ export function useProposalLive(proposal: Proposal | undefined) {
   return useQuery({
     queryKey: queryKeys.proposalLive(proposal?.id.toString(), viewer),
     queryFn: () => fetchProposalLive(proposal!, viewer),
-    enabled: !!proposal && !!GOVERNOR_ADDRESS,
+    enabled: !!proposal && GOVERNANCE_READY,
     refetchInterval: (query) => (query.state.data && isFinal(query.state.data.state) ? false : LIVE_REFRESH_MS),
   });
 }

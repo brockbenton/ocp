@@ -1,5 +1,5 @@
 import { publicClient } from '@/lib/chain';
-import { GOVERNOR_ADDRESS, GOVERNOR_START_BLOCK } from '@/lib/constants';
+import { GOVERNANCE_READY, GOVERNOR_ADDRESS, GOVERNOR_START_BLOCK } from '@/lib/constants';
 import { GOVERNOR_ABI } from '@/lib/governor';
 import { scanInChunks } from './logs';
 import { proposalStateName, splitDescription } from './proposals';
@@ -7,9 +7,6 @@ import type { Proposal, ProposalLive } from './types';
 
 // Most providers cap one getLogs at about 10,000 blocks; a dedicated RPC can take more.
 const LOG_CHUNK = BigInt(10_000);
-
-// Proposals never change once created, so a scan only needs the blocks since the last one.
-let scanned: { through: bigint; proposals: Proposal[] } | null = null;
 
 interface CreatedLog {
   args: {
@@ -45,30 +42,49 @@ export function toProposal(log: CreatedLog): Proposal {
 
 /** Adds a proposal this session just created, so its page works before the next scan finds it. */
 export function rememberProposal(proposal: Proposal): void {
-  if (!scanned) return;
-  if (!scanned.proposals.some((p) => p.id === proposal.id)) scanned.proposals.push(proposal);
+  scanned ??= { through: GOVERNOR_START_BLOCK ?? BigInt(0), proposals: new Map() };
+  scanned.proposals.set(proposal.id, proposal);
 }
 
+// Blocks this close to the head can still be reorganized away, so a scan leaves them for the next one.
+const CONFIRMATIONS = BigInt(12);
+
+// Proposals never change once created, so a scan only needs the blocks since the last one.
+let scanned: { through: bigint; proposals: Map<bigint, Proposal> } | null = null;
+let scanning: Promise<Proposal[]> | null = null;
+
 /** Every proposal ever created, newest first, read from the Governor's logs. */
-export async function fetchProposals(): Promise<Proposal[]> {
-  if (!GOVERNOR_ADDRESS) return [];
+export function fetchProposals(): Promise<Proposal[]> {
+  // One scan at a time: an overlapping call (a retry, a second tab of the same page) joins it.
+  scanning ??= scan().finally(() => {
+    scanning = null;
+  });
+  return scanning;
+}
+
+async function scan(): Promise<Proposal[]> {
+  if (!GOVERNANCE_READY) return [];
   const head = await publicClient.getBlockNumber();
-  const from = scanned ? scanned.through + BigInt(1) : GOVERNOR_START_BLOCK;
-  const fresh =
-    from > head
-      ? []
-      : await scanInChunks(from, head, LOG_CHUNK, (fromBlock, toBlock) =>
-          publicClient.getContractEvents({
-            address: GOVERNOR_ADDRESS,
-            abi: GOVERNOR_ABI,
-            eventName: 'ProposalCreated',
-            fromBlock,
-            toBlock,
-          }),
-        );
-  const created = fresh.map(toProposal);
-  scanned = { through: head, proposals: [...(scanned?.proposals ?? []), ...created] };
-  return [...scanned.proposals].sort((a, b) => b.voteStart - a.voteStart);
+  const safe = head > CONFIRMATIONS ? head - CONFIRMATIONS : BigInt(0);
+  const from = scanned ? scanned.through + BigInt(1) : GOVERNOR_START_BLOCK!;
+  if (from <= safe) {
+    const fresh = await scanInChunks(from, safe, LOG_CHUNK, (fromBlock, toBlock) =>
+      publicClient.getContractEvents({
+        address: GOVERNOR_ADDRESS,
+        abi: GOVERNOR_ABI,
+        eventName: 'ProposalCreated',
+        fromBlock,
+        toBlock,
+      }),
+    );
+    const proposals = scanned?.proposals ?? new Map<bigint, Proposal>();
+    for (const log of fresh) {
+      const proposal = toProposal(log);
+      proposals.set(proposal.id, proposal);
+    }
+    scanned = { through: safe, proposals };
+  }
+  return Array.from(scanned?.proposals.values() ?? []).sort((a, b) => b.voteStart - a.voteStart);
 }
 
 /** Current state, tally, quorum and the viewer's own standing for one proposal. */
@@ -86,7 +102,7 @@ export async function fetchProposalLive(proposal: Proposal, viewer: `0x${string}
   const snapshotPassed = block.timestamp > snapshot;
   const [quorum, hasVoted, myWeight] = await Promise.all([
     snapshotPassed
-      ? publicClient.readContract({ ...governor, functionName: 'quorum', args: [snapshot] }).catch(() => null)
+      ? publicClient.readContract({ ...governor, functionName: 'quorum', args: [snapshot] }).catch(() => undefined)
       : null,
     viewer ? publicClient.readContract({ ...governor, functionName: 'hasVoted', args: [id, viewer] }) : null,
     viewer && snapshotPassed
@@ -98,7 +114,9 @@ export async function fetchProposalLive(proposal: Proposal, viewer: `0x${string}
     against: votes[0],
     for: votes[1],
     abstain: votes[2],
-    quorum,
+    quorum: quorum ?? null,
+    // The snapshot has passed but the read failed (for example an RPC gas cap): say so, not "TBD".
+    quorumUnavailable: quorum === undefined,
     eta: Number(eta),
     hasVoted,
     myWeight,

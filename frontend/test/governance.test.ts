@@ -88,7 +88,7 @@ describe('describeAction', () => {
 
   it('reads relay, void and settings changes only on the contract they belong to', () => {
     const relay = encodeFunctionData({ abi: roleAbi, functionName: 'grantRole', args: [RELAY_ROLE, ALICE] });
-    expect(describeAction({ target: REGISTRY, value: BigInt(0), data: relay }, known).text).toContain('relay');
+    expect(describeAction({ target: REGISTRY, value: BigInt(0), data: relay }, known).text).toContain('the relay of the registry');
     const voided = encodeFunctionData({ abi: roleAbi, functionName: 'voidSession', args: [BigInt(42)] });
     expect(describeAction({ target: REGISTRY, value: BigInt(0), data: voided }, known).text).toContain('meeting 42');
     const period = encodeFunctionData({ abi: roleAbi, functionName: 'setVotingPeriod', args: [5 * 86_400] });

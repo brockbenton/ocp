@@ -73,7 +73,7 @@ NEXT_PUBLIC_PRIVY_APP_ID
 NEXT_PUBLIC_CONTRACT_ADDRESS
 NEXT_PUBLIC_API_URL
 NEXT_PUBLIC_RPC_URL   # optional; overrides the public Base Sepolia RPC for live reads
-NEXT_PUBLIC_GOVERNOR_ADDRESS     # optional; governance pages stay off without it
+NEXT_PUBLIC_GOVERNOR_ADDRESS     # optional; governance pages stay off without it and the start block
 NEXT_PUBLIC_TIMELOCK_ADDRESS     # optional
 NEXT_PUBLIC_GOVERNOR_START_BLOCK # the Governor's deploy block; proposals are read from logs from here
 ```

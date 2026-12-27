@@ -39,7 +39,9 @@ export default function TallyBar({ live }: TallyBarProps) {
         ))}
       </dl>
       <p className="mt-4 text-sm text-content-secondary">
-        {live.quorum === null ? (
+        {live.quorumUnavailable ? (
+          <>Quorum couldn&apos;t be read right now. Reload to try again.</>
+        ) : live.quorum === null ? (
           <>Quorum: <span className="font-mono text-content">TBD</span>. It is set from all Standing at the moment voting opens.</>
         ) : (
           <>
@@ -49,7 +51,7 @@ export default function TallyBar({ live }: TallyBarProps) {
           </>
         )}
       </p>
-      {total > BigInt(0) && <p className="mt-1 text-sm text-content-secondary">{OUTCOME_TEXT[leadingOutcome(live)]}</p>}
+      {live.state === 'Active' && total > BigInt(0) && <p className="mt-1 text-sm text-content-secondary">{OUTCOME_TEXT[leadingOutcome(live)]}</p>}
     </div>
   );
 }

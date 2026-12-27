@@ -12,7 +12,7 @@ import TallyBar from '@/components/features/governance/TallyBar';
 import { useProposalLive, useProposals } from '@/hooks/useGovernance';
 import { useNow } from '@/hooks/useNow';
 import { shortenAddress } from '@/lib/address';
-import { CONTRACT_ADDRESS, GOVERNOR_ADDRESS, TIMELOCK_ADDRESS } from '@/lib/constants';
+import { CONTRACT_ADDRESS, GOVERNANCE_READY, GOVERNOR_ADDRESS, TIMELOCK_ADDRESS } from '@/lib/constants';
 import { describeAction } from '@/lib/governance/actions';
 import { countdown, formatStanding, formatTime } from '@/lib/governance/format';
 import type { Proposal, ProposalLive } from '@/lib/governance/types';
@@ -34,7 +34,9 @@ export default function ProposalPage() {
         <Link href="/governance" className="mb-6 inline-block text-sm text-content-secondary hover:text-content">
           ← All proposals
         </Link>
-        {error ? (
+        {!GOVERNANCE_READY ? (
+          <p className="py-16 text-center text-sm text-content-secondary">Governance is not set up for this deployment yet.</p>
+        ) : error ? (
           <LoadError what="proposal" onRetry={() => void refetch()} />
         ) : isLoading ? (
           <p className="py-16 text-center text-sm text-content-secondary">Reading the proposal from the chain…</p>
